@@ -1,0 +1,664 @@
+package vm
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/Mustafa4ngin/PrismLang/pkg/compiler"
+)
+
+const MaxStackSize = 65536
+const MaxCallFrames = 256
+
+type CallFrame struct {
+	closure *Closure
+	ip      int
+	base    int
+}
+
+type VM struct {
+	stack   [MaxStackSize]Value
+	sp      int
+	frames  [MaxCallFrames]CallFrame
+	fp      int
+	globals []Value
+	output  []string
+}
+
+func New() *VM {
+	return &VM{
+		sp:      0,
+		fp:      0,
+		globals: make([]Value, 1024),
+	}
+}
+
+func (vm *VM) Output() []string { return vm.output }
+
+func (vm *VM) frame() *CallFrame {
+	return &vm.frames[vm.fp-1]
+}
+
+func (vm *VM) chunk() *compiler.Chunk {
+	return vm.frame().closure.Function.Chunk
+}
+
+func (vm *VM) readByte() byte {
+	f := vm.frame()
+	b := f.closure.Function.Chunk.Code[f.ip]
+	f.ip++
+	return b
+}
+
+func (vm *VM) readOperand() uint16 {
+	hi := vm.readByte()
+	lo := vm.readByte()
+	return uint16(hi)<<8 | uint16(lo)
+}
+
+func (vm *VM) push(v Value) {
+	if vm.sp >= MaxStackSize {
+		panic("stack overflow")
+	}
+	vm.stack[vm.sp] = v
+	vm.sp++
+}
+
+func (vm *VM) pop() Value {
+	vm.sp--
+	return vm.stack[vm.sp]
+}
+
+func (vm *VM) peek(offset int) Value {
+	return vm.stack[vm.sp-1-offset]
+}
+
+func (vm *VM) Run(fn *compiler.FunctionObj) (Value, error) {
+	vm.registerBuiltins()
+
+	cl := &Closure{Function: fn}
+	vm.push(ClosureVal(cl))
+	vm.frames[0] = CallFrame{closure: cl, ip: 0, base: 0}
+	vm.fp = 1
+
+	return vm.execute()
+}
+
+func (vm *VM) execute() (Value, error) {
+	for {
+		f := vm.frame()
+		if f.ip >= len(f.closure.Function.Chunk.Code) {
+			return NilValue, nil
+		}
+
+		op := compiler.Opcode(vm.readByte())
+
+		switch op {
+		case compiler.OpConstant:
+			idx := vm.readOperand()
+			constant := vm.chunk().Constants[idx]
+			switch v := constant.(type) {
+			case int64:
+				vm.push(IntVal(v))
+			case float64:
+				vm.push(FloatVal(v))
+			case string:
+				vm.push(StringVal(v))
+			default:
+				vm.push(NilValue)
+			}
+
+		case compiler.OpNil:
+			vm.push(NilValue)
+		case compiler.OpTrue:
+			vm.push(TrueValue)
+		case compiler.OpFalse:
+			vm.push(FalseValue)
+
+		case compiler.OpAdd:
+			b, a := vm.pop(), vm.pop()
+			vm.push(vm.add(a, b))
+		case compiler.OpSub:
+			b, a := vm.pop(), vm.pop()
+			vm.push(vm.sub(a, b))
+		case compiler.OpMul:
+			b, a := vm.pop(), vm.pop()
+			vm.push(vm.mul(a, b))
+		case compiler.OpDiv:
+			b, a := vm.pop(), vm.pop()
+			vm.push(vm.div(a, b))
+		case compiler.OpMod:
+			b, a := vm.pop(), vm.pop()
+			vm.push(vm.mod(a, b))
+		case compiler.OpPow:
+			b, a := vm.pop(), vm.pop()
+			vm.push(FloatVal(math.Pow(a.AsNumber(), b.AsNumber())))
+		case compiler.OpNeg:
+			v := vm.pop()
+			if v.Type == ValInt {
+				vm.push(IntVal(-v.AsInt()))
+			} else {
+				vm.push(FloatVal(-v.AsNumber()))
+			}
+
+		case compiler.OpNot:
+			vm.push(BoolVal(!vm.pop().IsTruthy()))
+		case compiler.OpEq:
+			b, a := vm.pop(), vm.pop()
+			vm.push(BoolVal(a.Equals(b)))
+		case compiler.OpNeq:
+			b, a := vm.pop(), vm.pop()
+			vm.push(BoolVal(!a.Equals(b)))
+		case compiler.OpLt:
+			b, a := vm.pop(), vm.pop()
+			vm.push(BoolVal(a.AsNumber() < b.AsNumber()))
+		case compiler.OpGt:
+			b, a := vm.pop(), vm.pop()
+			vm.push(BoolVal(a.AsNumber() > b.AsNumber()))
+		case compiler.OpLte:
+			b, a := vm.pop(), vm.pop()
+			vm.push(BoolVal(a.AsNumber() <= b.AsNumber()))
+		case compiler.OpGte:
+			b, a := vm.pop(), vm.pop()
+			vm.push(BoolVal(a.AsNumber() >= b.AsNumber()))
+
+		case compiler.OpGetLocal:
+			idx := vm.readOperand()
+			vm.push(vm.stack[f.base+int(idx)])
+		case compiler.OpSetLocal:
+			idx := vm.readOperand()
+			vm.stack[f.base+int(idx)] = vm.peek(0)
+		case compiler.OpGetGlobal:
+			idx := vm.readOperand()
+			vm.push(vm.globals[idx])
+		case compiler.OpSetGlobal:
+			idx := vm.readOperand()
+			vm.globals[idx] = vm.pop()
+
+		case compiler.OpGetUpvalue:
+			idx := vm.readOperand()
+			uv := f.closure.Upvalues[idx]
+			if uv.Value != nil {
+				vm.push(*uv.Value)
+			} else {
+				vm.push(uv.Closed)
+			}
+		case compiler.OpSetUpvalue:
+			idx := vm.readOperand()
+			uv := f.closure.Upvalues[idx]
+			val := vm.peek(0)
+			if uv.Value != nil {
+				*uv.Value = val
+			} else {
+				uv.Closed = val
+			}
+
+		case compiler.OpJump:
+			offset := vm.readOperand()
+			f.ip += int(offset)
+		case compiler.OpJumpIfFalse:
+			offset := vm.readOperand()
+			if !vm.peek(0).IsTruthy() {
+				f.ip += int(offset)
+			}
+		case compiler.OpLoop:
+			offset := vm.readOperand()
+			f.ip -= int(offset)
+
+		case compiler.OpCall:
+			argCount := int(vm.readOperand())
+			callee := vm.stack[vm.sp-1-argCount]
+			switch callee.Type {
+			case ValClosure:
+				cl := callee.AsClosure()
+				if vm.fp >= MaxCallFrames {
+					return NilValue, fmt.Errorf("call stack overflow")
+				}
+				vm.frames[vm.fp] = CallFrame{
+					closure: cl,
+					ip:      0,
+					base:    vm.sp - argCount,
+				}
+				vm.fp++
+			case ValNativeFunc:
+				native := callee.AsNativeFunc()
+				args := make([]Value, argCount)
+				for i := argCount - 1; i >= 0; i-- {
+					args[i] = vm.pop()
+				}
+				vm.pop() // pop the function itself
+				result := native(args)
+				vm.push(result)
+			default:
+				return NilValue, fmt.Errorf("cannot call value of type %d", callee.Type)
+			}
+
+		case compiler.OpReturn:
+			result := vm.pop()
+			vm.fp--
+			vm.sp = f.base
+			if vm.fp == 0 {
+				return result, nil
+			}
+			vm.sp-- // pop function
+			vm.push(result)
+
+		case compiler.OpReturnNil:
+			vm.fp--
+			vm.sp = f.base
+			if vm.fp == 0 {
+				return NilValue, nil
+			}
+			vm.sp--
+			vm.push(NilValue)
+
+		case compiler.OpArray:
+			count := int(vm.readOperand())
+			elems := make([]Value, count)
+			for i := count - 1; i >= 0; i-- {
+				elems[i] = vm.pop()
+			}
+			vm.push(ArrayVal(elems))
+
+		case compiler.OpMap:
+			count := int(vm.readOperand())
+			m := NewOrderedMap()
+			pairs := make([]struct{ k, v Value }, count)
+			for i := count - 1; i >= 0; i-- {
+				pairs[i].v = vm.pop()
+				pairs[i].k = vm.pop()
+			}
+			for _, p := range pairs {
+				m.Set(p.k, p.v)
+			}
+			vm.push(MapVal(m))
+
+		case compiler.OpIndex:
+			index := vm.pop()
+			obj := vm.pop()
+			vm.push(vm.indexGet(obj, index))
+
+		case compiler.OpSetIndex:
+			index := vm.pop()
+			obj := vm.pop()
+			value := vm.peek(0)
+			vm.indexSet(obj, index, value)
+
+		case compiler.OpGetMember:
+			idx := vm.readOperand()
+			memberName := vm.chunk().Constants[idx].(string)
+			obj := vm.pop()
+			vm.push(vm.memberGet(obj, memberName))
+
+		case compiler.OpClosure:
+			idx := vm.readOperand()
+			fnObj := vm.chunk().Constants[idx].(*compiler.FunctionObj)
+			upvalues := make([]*Upvalue, fnObj.UpvalueCount)
+			for i := 0; i < fnObj.UpvalueCount; i++ {
+				isLocal := vm.readByte()
+				index := vm.readByte()
+				if isLocal == 1 {
+					upvalues[i] = &Upvalue{
+						Value:    &vm.stack[f.base+int(index)],
+						Location: f.base + int(index),
+					}
+				} else {
+					upvalues[i] = f.closure.Upvalues[index]
+				}
+			}
+			cl := &Closure{Function: fnObj, Upvalues: upvalues}
+			vm.push(ClosureVal(cl))
+
+		case compiler.OpPop:
+			vm.pop()
+		case compiler.OpDup:
+			vm.push(vm.peek(0))
+		case compiler.OpPrint:
+			v := vm.pop()
+			vm.output = append(vm.output, v.String())
+
+		case compiler.OpHalt:
+			return vm.peek(0), nil
+
+		default:
+			return NilValue, fmt.Errorf("unknown opcode: %d", op)
+		}
+	}
+}
+
+func (vm *VM) add(a, b Value) Value {
+	if a.Type == ValString || b.Type == ValString {
+		return StringVal(a.String() + b.String())
+	}
+	if a.Type == ValInt && b.Type == ValInt {
+		return IntVal(a.AsInt() + b.AsInt())
+	}
+	return FloatVal(a.AsNumber() + b.AsNumber())
+}
+
+func (vm *VM) sub(a, b Value) Value {
+	if a.Type == ValInt && b.Type == ValInt {
+		return IntVal(a.AsInt() - b.AsInt())
+	}
+	return FloatVal(a.AsNumber() - b.AsNumber())
+}
+
+func (vm *VM) mul(a, b Value) Value {
+	if a.Type == ValInt && b.Type == ValInt {
+		return IntVal(a.AsInt() * b.AsInt())
+	}
+	return FloatVal(a.AsNumber() * b.AsNumber())
+}
+
+func (vm *VM) div(a, b Value) Value {
+	if b.AsNumber() == 0 {
+		return NilValue
+	}
+	if a.Type == ValInt && b.Type == ValInt {
+		return IntVal(a.AsInt() / b.AsInt())
+	}
+	return FloatVal(a.AsNumber() / b.AsNumber())
+}
+
+func (vm *VM) mod(a, b Value) Value {
+	if a.Type == ValInt && b.Type == ValInt {
+		if b.AsInt() == 0 {
+			return NilValue
+		}
+		return IntVal(a.AsInt() % b.AsInt())
+	}
+	return FloatVal(math.Mod(a.AsNumber(), b.AsNumber()))
+}
+
+func (vm *VM) indexGet(obj, index Value) Value {
+	switch obj.Type {
+	case ValArray:
+		arr := obj.AsArray()
+		idx := int(index.AsInt())
+		if idx < 0 {
+			idx = len(arr) + idx
+		}
+		if idx < 0 || idx >= len(arr) {
+			return NilValue
+		}
+		return arr[idx]
+	case ValMap:
+		m := obj.AsMap()
+		val, _ := m.Get(index)
+		return val
+	case ValString:
+		s := obj.AsString()
+		idx := int(index.AsInt())
+		if idx < 0 {
+			idx = len(s) + idx
+		}
+		if idx < 0 || idx >= len(s) {
+			return NilValue
+		}
+		return StringVal(string(s[idx]))
+	default:
+		return NilValue
+	}
+}
+
+func (vm *VM) indexSet(obj, index, value Value) {
+	switch obj.Type {
+	case ValArray:
+		arr := obj.AsArray()
+		idx := int(index.AsInt())
+		if idx >= 0 && idx < len(arr) {
+			arr[idx] = value
+		}
+	case ValMap:
+		obj.AsMap().Set(index, value)
+	}
+}
+
+func (vm *VM) memberGet(obj Value, name string) Value {
+	switch obj.Type {
+	case ValArray:
+		switch name {
+		case "length":
+			return IntVal(int64(len(obj.AsArray())))
+		}
+	case ValString:
+		switch name {
+		case "length":
+			return IntVal(int64(len(obj.AsString())))
+		case "upper":
+			return StringVal(strings.ToUpper(obj.AsString()))
+		case "lower":
+			return StringVal(strings.ToLower(obj.AsString()))
+		case "trim":
+			return StringVal(strings.TrimSpace(obj.AsString()))
+		}
+	case ValMap:
+		switch name {
+		case "length":
+			return IntVal(int64(obj.AsMap().Len()))
+		}
+	}
+	return NilValue
+}
+
+func (vm *VM) registerBuiltins() {
+	builtins := map[string]NativeFunction{
+		"print": func(args []Value) Value {
+			parts := make([]string, len(args))
+			for i, a := range args {
+				parts[i] = a.String()
+			}
+			vm.output = append(vm.output, strings.Join(parts, " "))
+			return NilValue
+		},
+		"println": func(args []Value) Value {
+			parts := make([]string, len(args))
+			for i, a := range args {
+				parts[i] = a.String()
+			}
+			vm.output = append(vm.output, strings.Join(parts, " "))
+			return NilValue
+		},
+		"len": func(args []Value) Value {
+			if len(args) == 0 {
+				return IntVal(0)
+			}
+			switch args[0].Type {
+			case ValArray:
+				return IntVal(int64(len(args[0].AsArray())))
+			case ValString:
+				return IntVal(int64(len(args[0].AsString())))
+			case ValMap:
+				return IntVal(int64(args[0].AsMap().Len()))
+			default:
+				return IntVal(0)
+			}
+		},
+		"str": func(args []Value) Value {
+			if len(args) == 0 {
+				return StringVal("")
+			}
+			return StringVal(args[0].String())
+		},
+		"int": func(args []Value) Value {
+			if len(args) == 0 {
+				return IntVal(0)
+			}
+			return IntVal(int64(args[0].AsNumber()))
+		},
+		"float": func(args []Value) Value {
+			if len(args) == 0 {
+				return FloatVal(0)
+			}
+			return FloatVal(args[0].AsNumber())
+		},
+		"type": func(args []Value) Value {
+			if len(args) == 0 {
+				return StringVal("nil")
+			}
+			switch args[0].Type {
+			case ValNil:
+				return StringVal("nil")
+			case ValBool:
+				return StringVal("bool")
+			case ValInt:
+				return StringVal("int")
+			case ValFloat:
+				return StringVal("float")
+			case ValString:
+				return StringVal("string")
+			case ValArray:
+				return StringVal("array")
+			case ValMap:
+				return StringVal("map")
+			case ValFunction, ValClosure, ValNativeFunc:
+				return StringVal("function")
+			default:
+				return StringVal("unknown")
+			}
+		},
+		"push": func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValArray {
+				return NilValue
+			}
+			arr := args[0].AsArray()
+			arr = append(arr, args[1])
+			return ArrayVal(arr)
+		},
+		"pop": func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValArray {
+				return NilValue
+			}
+			arr := args[0].AsArray()
+			if len(arr) == 0 {
+				return NilValue
+			}
+			return arr[len(arr)-1]
+		},
+		"keys": func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValMap {
+				return ArrayVal([]Value{})
+			}
+			return ArrayVal(args[0].AsMap().Keys())
+		},
+		"values": func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValMap {
+				return ArrayVal([]Value{})
+			}
+			return ArrayVal(args[0].AsMap().Values())
+		},
+		"contains": func(args []Value) Value {
+			if len(args) < 2 {
+				return FalseValue
+			}
+			switch args[0].Type {
+			case ValArray:
+				for _, v := range args[0].AsArray() {
+					if v.Equals(args[1]) {
+						return TrueValue
+					}
+				}
+				return FalseValue
+			case ValMap:
+				return BoolVal(args[0].AsMap().Contains(args[1]))
+			case ValString:
+				return BoolVal(strings.Contains(args[0].AsString(), args[1].AsString()))
+			default:
+				return FalseValue
+			}
+		},
+		"sort": func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValArray {
+				return NilValue
+			}
+			arr := make([]Value, len(args[0].AsArray()))
+			copy(arr, args[0].AsArray())
+			sort.Slice(arr, func(i, j int) bool {
+				return arr[i].AsNumber() < arr[j].AsNumber()
+			})
+			return ArrayVal(arr)
+		},
+		"reverse": func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValArray {
+				return NilValue
+			}
+			src := args[0].AsArray()
+			arr := make([]Value, len(src))
+			for i, v := range src {
+				arr[len(src)-1-i] = v
+			}
+			return ArrayVal(arr)
+		},
+		"abs": func(args []Value) Value {
+			if len(args) == 0 {
+				return IntVal(0)
+			}
+			v := args[0]
+			if v.Type == ValInt {
+				n := v.AsInt()
+				if n < 0 {
+					return IntVal(-n)
+				}
+				return v
+			}
+			return FloatVal(math.Abs(v.AsNumber()))
+		},
+		"max": func(args []Value) Value {
+			if len(args) < 2 {
+				return NilValue
+			}
+			if args[0].AsNumber() >= args[1].AsNumber() {
+				return args[0]
+			}
+			return args[1]
+		},
+		"min": func(args []Value) Value {
+			if len(args) < 2 {
+				return NilValue
+			}
+			if args[0].AsNumber() <= args[1].AsNumber() {
+				return args[0]
+			}
+			return args[1]
+		},
+		"range": func(args []Value) Value {
+			if len(args) == 0 {
+				return ArrayVal([]Value{})
+			}
+			n := int(args[0].AsInt())
+			arr := make([]Value, n)
+			for i := 0; i < n; i++ {
+				arr[i] = IntVal(int64(i))
+			}
+			return ArrayVal(arr)
+		},
+		"slice": func(args []Value) Value {
+			if len(args) < 3 || args[0].Type != ValArray {
+				return NilValue
+			}
+			arr := args[0].AsArray()
+			start := int(args[1].AsInt())
+			end := int(args[2].AsInt())
+			if start < 0 {
+				start = 0
+			}
+			if end > len(arr) {
+				end = len(arr)
+			}
+			if start >= end {
+				return ArrayVal([]Value{})
+			}
+			cp := make([]Value, end-start)
+			copy(cp, arr[start:end])
+			return ArrayVal(cp)
+		},
+	}
+
+	for i, name := range compiler.BuiltinNames() {
+		if fn, ok := builtins[name]; ok {
+			vm.globals[i] = NativeFuncVal(fn)
+		}
+	}
+}

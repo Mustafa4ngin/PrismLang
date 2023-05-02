@@ -33,6 +33,13 @@ type Compiler struct {
 	errors  *errors.ErrorList
 }
 
+var builtinNames = []string{
+	"print", "println", "len", "str", "int", "float", "type",
+	"push", "pop", "keys", "values", "contains", "sort", "reverse",
+	"abs", "max", "min", "range", "slice",
+	"map", "filter", "reduce",
+}
+
 func NewCompiler() *Compiler {
 	main := NewFunctionObj("<main>", 0)
 	scope := &compilerScope{
@@ -40,11 +47,21 @@ func NewCompiler() *Compiler {
 		locals:   make([]local, 0),
 		upvalues: make([]UpvalueRef, 0),
 	}
+	globals := make(map[string]int)
+	for i, name := range builtinNames {
+		globals[name] = i
+	}
 	return &Compiler{
 		current: scope,
-		globals: make(map[string]int),
+		globals: globals,
 		errors:  errors.NewErrorList(),
 	}
+}
+
+func BuiltinNames() []string {
+	cp := make([]string, len(builtinNames))
+	copy(cp, builtinNames)
+	return cp
 }
 
 func (c *Compiler) Errors() *errors.ErrorList { return c.errors }
@@ -175,6 +192,18 @@ func (c *Compiler) resolveGlobal(name string) int {
 	return idx
 }
 
+func (c *Compiler) TestResolveGlobal(name string) int {
+	return c.resolveGlobal(name)
+}
+
+func (c *Compiler) Globals() map[string]int {
+	cp := make(map[string]int, len(c.globals))
+	for k, v := range c.globals {
+		cp[k] = v
+	}
+	return cp
+}
+
 func (c *Compiler) pushLoop(start int) {
 	c.current.loops = append(c.current.loops, loopContext{
 		startOffset: start,
@@ -214,8 +243,12 @@ func (c *Compiler) compileStmt(stmt ast.Stmt) {
 	case *ast.ContinueStmt:
 		c.compileContinueStmt(s)
 	case *ast.ExprStmt:
-		c.compileExpr(s.Expression)
-		c.emit(OpPop, s.Pos.Start.Line)
+		if ifExpr, ok := s.Expression.(*ast.IfExpr); ok {
+			c.compileIfStmt(ifExpr)
+		} else {
+			c.compileExpr(s.Expression)
+			c.emit(OpPop, s.Pos.Start.Line)
+		}
 	case *ast.BlockStmt:
 		c.beginScope()
 		for _, st := range s.Stmts {
@@ -489,6 +522,40 @@ func (c *Compiler) compileMap(expr *ast.MapLiteral) {
 		c.compileExpr(expr.Values[i])
 	}
 	c.emitWithOperand(OpMap, uint16(len(expr.Keys)), expr.Pos.Start.Line)
+}
+
+func (c *Compiler) compileIfStmt(expr *ast.IfExpr) {
+	line := expr.Pos.Start.Line
+	c.compileExpr(expr.Condition)
+	thenJump := c.emitJump(OpJumpIfFalse, line)
+	c.emit(OpPop, line)
+
+	c.beginScope()
+	for _, s := range expr.Then.Stmts {
+		c.compileStmt(s)
+	}
+	c.endScope(line)
+
+	if expr.Else != nil {
+		elseJump := c.emitJump(OpJump, line)
+		c.patchJump(thenJump)
+		c.emit(OpPop, line)
+
+		switch e := expr.Else.(type) {
+		case *ast.BlockStmt:
+			c.beginScope()
+			for _, s := range e.Stmts {
+				c.compileStmt(s)
+			}
+			c.endScope(line)
+		case *ast.IfExpr:
+			c.compileIfStmt(e)
+		}
+		c.patchJump(elseJump)
+	} else {
+		c.patchJump(thenJump)
+		c.emit(OpPop, line)
+	}
 }
 
 func (c *Compiler) compileIf(expr *ast.IfExpr) {
