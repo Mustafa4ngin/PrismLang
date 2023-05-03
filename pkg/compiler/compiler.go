@@ -266,6 +266,7 @@ func (c *Compiler) compileLetStmt(stmt *ast.LetStmt) {
 	} else {
 		idx := c.resolveGlobal(stmt.Name)
 		c.emitWithOperand(OpSetGlobal, uint16(idx), line)
+		c.emit(OpPop, line)
 	}
 }
 

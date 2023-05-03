@@ -175,7 +175,7 @@ func (vm *VM) execute() (Value, error) {
 			vm.push(vm.globals[idx])
 		case compiler.OpSetGlobal:
 			idx := vm.readOperand()
-			vm.globals[idx] = vm.pop()
+			vm.globals[idx] = vm.peek(0)
 
 		case compiler.OpGetUpvalue:
 			idx := vm.readOperand()
