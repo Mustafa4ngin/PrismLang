@@ -41,10 +41,44 @@ fn factorial(n) {
 print(factorial(10))
 ```
 
+## Architecture
+
+PrismLang uses a multi-stage compilation pipeline:
+
+```
+Source → Lexer → Parser → Type Checker → Optimizer → Compiler → VM
+```
+
+| Module | Description |
+|---|---|
+| `pkg/token` | Token types and keywords |
+| `pkg/lexer` | UTF-8 aware tokenizer |
+| `pkg/ast` | AST node types with visitor pattern |
+| `pkg/parser` | Pratt recursive descent parser |
+| `pkg/typechecker` | Type inference and checking |
+| `pkg/optimizer` | Multi-pass AST optimizer |
+| `pkg/compiler` | Bytecode compiler with closures |
+| `pkg/vm` | Stack-based virtual machine |
+| `pkg/stdlib` | Math, strings, collections library |
+| `pkg/runtime` | Memory pool and mark-sweep GC |
+| `pkg/repl` | Interactive REPL |
+
+## Built-in Functions
+
+`print`, `println`, `len`, `str`, `int`, `float`, `type`, `push`, `pop`,
+`keys`, `values`, `contains`, `sort`, `reverse`, `abs`, `max`, `min`, `range`, `slice`
+
 ## Testing
 
 ```bash
+# Run all tests (384 tests)
 go test ./...
+
+# Run benchmarks
+go test ./tests/integration/ -bench=.
+
+# Run with verbose output
+go test ./... -v
 ```
 
 ## License
