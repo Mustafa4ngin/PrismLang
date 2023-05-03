@@ -1,0 +1,7 @@
+// Hello World in PrismLang
+print("Hello, PrismLang!")
+print("Version: 0.1.0")
+
+let greeting = "Welcome"
+let target = "World"
+print(greeting + ", " + target + "!")
