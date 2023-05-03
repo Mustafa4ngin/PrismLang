@@ -4,8 +4,8 @@
 *.dll
 *.so
 *.dylib
-prismlang
-prism
+/prismlang
+/prism
 
 # Test binary
 *.test
