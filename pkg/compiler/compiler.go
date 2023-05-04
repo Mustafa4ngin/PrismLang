@@ -19,12 +19,13 @@ type loopContext struct {
 }
 
 type compilerScope struct {
-	function  *FunctionObj
-	locals    []local
-	upvalues  []UpvalueRef
+	function   *FunctionObj
+	locals     []local
+	localIndex map[string]int
+	upvalues   []UpvalueRef
 	scopeDepth int
-	loops     []loopContext
-	parent    *compilerScope
+	loops      []loopContext
+	parent     *compilerScope
 }
 
 type Compiler struct {
@@ -43,9 +44,10 @@ var builtinNames = []string{
 func NewCompiler() *Compiler {
 	main := NewFunctionObj("<main>", 0)
 	scope := &compilerScope{
-		function: main,
-		locals:   make([]local, 0),
-		upvalues: make([]UpvalueRef, 0),
+		function:   main,
+		locals:     make([]local, 0),
+		localIndex: make(map[string]int),
+		upvalues:   make([]UpvalueRef, 0),
 	}
 	globals := make(map[string]int)
 	for i, name := range builtinNames {
@@ -59,9 +61,7 @@ func NewCompiler() *Compiler {
 }
 
 func BuiltinNames() []string {
-	cp := make([]string, len(builtinNames))
-	copy(cp, builtinNames)
-	return cp
+	return builtinNames
 }
 
 func (c *Compiler) Errors() *errors.ErrorList { return c.errors }
@@ -126,6 +126,7 @@ func (c *Compiler) endScope(line int) {
 			break
 		}
 		c.emit(OpPop, line)
+		delete(c.current.localIndex, last.name)
 		c.current.locals = c.current.locals[:len(c.current.locals)-1]
 	}
 }
@@ -136,14 +137,13 @@ func (c *Compiler) addLocal(name string) int {
 		name:  name,
 		depth: c.current.scopeDepth,
 	})
+	c.current.localIndex[name] = idx
 	return idx
 }
 
 func (c *Compiler) resolveLocal(name string) int {
-	for i := len(c.current.locals) - 1; i >= 0; i-- {
-		if c.current.locals[i].name == name {
-			return i
-		}
+	if idx, ok := c.current.localIndex[name]; ok {
+		return idx
 	}
 	return -1
 }
@@ -197,11 +197,7 @@ func (c *Compiler) TestResolveGlobal(name string) int {
 }
 
 func (c *Compiler) Globals() map[string]int {
-	cp := make(map[string]int, len(c.globals))
-	for k, v := range c.globals {
-		cp[k] = v
-	}
-	return cp
+	return c.globals
 }
 
 func (c *Compiler) pushLoop(start int) {
@@ -343,7 +339,11 @@ func (c *Compiler) compileForStmt(stmt *ast.ForStmt) {
 
 	c.emit(OpPop, line)
 	c.emit(OpPop, line)
-	c.current.locals = c.current.locals[:len(c.current.locals)-2]
+	for i := 0; i < 2; i++ {
+		last := c.current.locals[len(c.current.locals)-1]
+		delete(c.current.localIndex, last.name)
+		c.current.locals = c.current.locals[:len(c.current.locals)-1]
+	}
 }
 
 func (c *Compiler) compileBreakStmt(stmt *ast.BreakStmt) {
@@ -595,6 +595,7 @@ func (c *Compiler) compileFn(expr *ast.FnExpr) {
 	newScope := &compilerScope{
 		function:   fn,
 		locals:     make([]local, 0),
+		localIndex: make(map[string]int),
 		upvalues:   make([]UpvalueRef, 0),
 		scopeDepth: 0,
 		parent:     c.current,

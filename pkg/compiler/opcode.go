@@ -1,6 +1,9 @@
 package compiler
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type Opcode byte
 
@@ -101,22 +104,42 @@ func OpcodeOperandWidth(op Opcode) int {
 	}
 }
 
+type LineRun struct {
+	StartOffset int
+	Line        int
+}
+
 type Chunk struct {
 	Code      []byte
 	Constants []interface{}
-	Lines     []int
+	constIdx  map[interface{}]int
+	Lines     []LineRun
 	Name      string
 }
 
 func NewChunk(name string) *Chunk {
-	return &Chunk{Name: name}
+	return &Chunk{
+		Name:     name,
+		constIdx: make(map[interface{}]int),
+	}
 }
 
 func (c *Chunk) Write(b byte, line int) int {
 	offset := len(c.Code)
 	c.Code = append(c.Code, b)
-	c.Lines = append(c.Lines, line)
+	if len(c.Lines) == 0 || c.Lines[len(c.Lines)-1].Line != line {
+		c.Lines = append(c.Lines, LineRun{StartOffset: offset, Line: line})
+	}
 	return offset
+}
+
+func (c *Chunk) GetLine(offset int) int {
+	for i := len(c.Lines) - 1; i >= 0; i-- {
+		if offset >= c.Lines[i].StartOffset {
+			return c.Lines[i].Line
+		}
+	}
+	return 0
 }
 
 func (c *Chunk) WriteOp(op Opcode, line int) int {
@@ -129,6 +152,16 @@ func (c *Chunk) WriteOperand(val uint16, line int) {
 }
 
 func (c *Chunk) AddConstant(val interface{}) int {
+	if idx, ok := c.constIdx[val]; ok {
+		return idx
+	}
+	idx := len(c.Constants)
+	c.Constants = append(c.Constants, val)
+	c.constIdx[val] = idx
+	return idx
+}
+
+func (c *Chunk) AddConstantUnique(val interface{}) int {
 	c.Constants = append(c.Constants, val)
 	return len(c.Constants) - 1
 }
@@ -144,30 +177,27 @@ func (c *Chunk) ReadOperand(offset int) uint16 {
 }
 
 func (c *Chunk) Disassemble() string {
-	var result string
+	var sb strings.Builder
 	offset := 0
 	for offset < len(c.Code) {
 		op := Opcode(c.Code[offset])
-		line := 0
-		if offset < len(c.Lines) {
-			line = c.Lines[offset]
-		}
+		line := c.GetLine(offset)
 		width := OpcodeOperandWidth(op)
 		if width == 2 && offset+2 < len(c.Code) {
 			operand := c.ReadOperand(offset + 1)
 			if op == OpConstant && int(operand) < len(c.Constants) {
-				result += fmt.Sprintf("%04d  L%d  %-16s %d (%v)\n",
+				fmt.Fprintf(&sb, "%04d  L%d  %-16s %d (%v)\n",
 					offset, line, op, operand, c.Constants[operand])
 			} else {
-				result += fmt.Sprintf("%04d  L%d  %-16s %d\n", offset, line, op, operand)
+				fmt.Fprintf(&sb, "%04d  L%d  %-16s %d\n", offset, line, op, operand)
 			}
 			offset += 3
 		} else {
-			result += fmt.Sprintf("%04d  L%d  %s\n", offset, line, op)
+			fmt.Fprintf(&sb, "%04d  L%d  %s\n", offset, line, op)
 			offset++
 		}
 	}
-	return result
+	return sb.String()
 }
 
 type FunctionObj struct {
