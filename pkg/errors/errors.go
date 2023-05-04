@@ -113,7 +113,10 @@ func Errorf(phase Phase, span token.Span, format string, args ...interface{}) *P
 }
 
 type ErrorList struct {
-	errors []*PrismError
+	all      []*PrismError
+	errs     []*PrismError
+	warns    []*PrismError
+	hasError bool
 }
 
 func NewErrorList() *ErrorList {
@@ -121,7 +124,14 @@ func NewErrorList() *ErrorList {
 }
 
 func (el *ErrorList) Add(err *PrismError) {
-	el.errors = append(el.errors, err)
+	el.all = append(el.all, err)
+	switch err.Severity {
+	case SeverityError:
+		el.errs = append(el.errs, err)
+		el.hasError = true
+	case SeverityWarning:
+		el.warns = append(el.warns, err)
+	}
 }
 
 func (el *ErrorList) AddError(phase Phase, span token.Span, msg string) {
@@ -133,78 +143,52 @@ func (el *ErrorList) AddWarning(phase Phase, span token.Span, msg string) {
 }
 
 func (el *ErrorList) HasErrors() bool {
-	for _, e := range el.errors {
-		if e.Severity == SeverityError {
-			return true
-		}
-	}
-	return false
+	return el.hasError
 }
 
 func (el *ErrorList) Errors() []*PrismError {
-	result := make([]*PrismError, 0)
-	for _, e := range el.errors {
-		if e.Severity == SeverityError {
-			result = append(result, e)
-		}
-	}
-	return result
+	return el.errs
 }
 
 func (el *ErrorList) Warnings() []*PrismError {
-	result := make([]*PrismError, 0)
-	for _, e := range el.errors {
-		if e.Severity == SeverityWarning {
-			result = append(result, e)
-		}
-	}
-	return result
+	return el.warns
 }
 
 func (el *ErrorList) All() []*PrismError {
-	cp := make([]*PrismError, len(el.errors))
-	copy(cp, el.errors)
-	return cp
+	return el.all
 }
 
 func (el *ErrorList) Len() int {
-	return len(el.errors)
+	return len(el.all)
 }
 
 func (el *ErrorList) ErrorCount() int {
-	count := 0
-	for _, e := range el.errors {
-		if e.Severity == SeverityError {
-			count++
-		}
-	}
-	return count
+	return len(el.errs)
 }
 
 func (el *ErrorList) WarningCount() int {
-	count := 0
-	for _, e := range el.errors {
-		if e.Severity == SeverityWarning {
-			count++
-		}
-	}
-	return count
+	return len(el.warns)
 }
 
 func (el *ErrorList) Clear() {
-	el.errors = el.errors[:0]
+	el.all = el.all[:0]
+	el.errs = el.errs[:0]
+	el.warns = el.warns[:0]
+	el.hasError = false
 }
 
 func (el *ErrorList) Merge(other *ErrorList) {
-	el.errors = append(el.errors, other.errors...)
+	for _, e := range other.all {
+		el.Add(e)
+	}
 }
 
 func (el *ErrorList) Format() string {
-	if len(el.errors) == 0 {
+	if len(el.all) == 0 {
 		return "no errors"
 	}
 	var sb strings.Builder
-	for i, e := range el.errors {
+	for i, e := range el.all {
 		if i > 0 {
 			sb.WriteByte('\n')
 		}
@@ -214,7 +198,10 @@ func (el *ErrorList) Format() string {
 }
 
 func FormatSourceError(source string, err *PrismError) string {
-	lines := strings.Split(source, "\n")
+	return FormatSourceErrorLines(strings.Split(source, "\n"), err)
+}
+
+func FormatSourceErrorLines(lines []string, err *PrismError) string {
 	lineIdx := err.Span.Start.Line - 1
 	if lineIdx < 0 || lineIdx >= len(lines) {
 		return err.Error()
