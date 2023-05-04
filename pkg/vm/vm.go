@@ -11,6 +11,7 @@ import (
 
 const MaxStackSize = 65536
 const MaxCallFrames = 256
+const InitialStackSize = 8192
 
 type CallFrame struct {
 	closure *Closure
@@ -19,9 +20,9 @@ type CallFrame struct {
 }
 
 type VM struct {
-	stack   [MaxStackSize]Value
+	stack   []Value
 	sp      int
-	frames  [MaxCallFrames]CallFrame
+	frames  []CallFrame
 	fp      int
 	globals []Value
 	output  []string
@@ -31,6 +32,8 @@ func New() *VM {
 	return &VM{
 		sp:      0,
 		fp:      0,
+		stack:   make([]Value, InitialStackSize),
+		frames:  make([]CallFrame, MaxCallFrames),
 		globals: make([]Value, 1024),
 	}
 }
@@ -443,25 +446,28 @@ func (vm *VM) memberGet(obj Value, name string) Value {
 	return NilValue
 }
 
-func (vm *VM) registerBuiltins() {
-	builtins := map[string]NativeFunction{
-		"print": func(args []Value) Value {
+func (vm *VM) resolveBuiltin(name string) NativeFunction {
+	switch name {
+	case "print":
+		return func(args []Value) Value {
 			parts := make([]string, len(args))
 			for i, a := range args {
 				parts[i] = a.String()
 			}
 			vm.output = append(vm.output, strings.Join(parts, " "))
 			return NilValue
-		},
-		"println": func(args []Value) Value {
+		}
+	case "println":
+		return func(args []Value) Value {
 			parts := make([]string, len(args))
 			for i, a := range args {
 				parts[i] = a.String()
 			}
 			vm.output = append(vm.output, strings.Join(parts, " "))
 			return NilValue
-		},
-		"len": func(args []Value) Value {
+		}
+	case "len":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return IntVal(0)
 			}
@@ -475,26 +481,30 @@ func (vm *VM) registerBuiltins() {
 			default:
 				return IntVal(0)
 			}
-		},
-		"str": func(args []Value) Value {
+		}
+	case "str":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return StringVal("")
 			}
 			return StringVal(args[0].String())
-		},
-		"int": func(args []Value) Value {
+		}
+	case "int":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return IntVal(0)
 			}
 			return IntVal(int64(args[0].AsNumber()))
-		},
-		"float": func(args []Value) Value {
+		}
+	case "float":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return FloatVal(0)
 			}
 			return FloatVal(args[0].AsNumber())
-		},
-		"type": func(args []Value) Value {
+		}
+	case "type":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return StringVal("nil")
 			}
@@ -518,16 +528,18 @@ func (vm *VM) registerBuiltins() {
 			default:
 				return StringVal("unknown")
 			}
-		},
-		"push": func(args []Value) Value {
+		}
+	case "push":
+		return func(args []Value) Value {
 			if len(args) < 2 || args[0].Type != ValArray {
 				return NilValue
 			}
 			arr := args[0].AsArray()
 			arr = append(arr, args[1])
 			return ArrayVal(arr)
-		},
-		"pop": func(args []Value) Value {
+		}
+	case "pop":
+		return func(args []Value) Value {
 			if len(args) == 0 || args[0].Type != ValArray {
 				return NilValue
 			}
@@ -536,20 +548,23 @@ func (vm *VM) registerBuiltins() {
 				return NilValue
 			}
 			return arr[len(arr)-1]
-		},
-		"keys": func(args []Value) Value {
+		}
+	case "keys":
+		return func(args []Value) Value {
 			if len(args) == 0 || args[0].Type != ValMap {
 				return ArrayVal([]Value{})
 			}
 			return ArrayVal(args[0].AsMap().Keys())
-		},
-		"values": func(args []Value) Value {
+		}
+	case "values":
+		return func(args []Value) Value {
 			if len(args) == 0 || args[0].Type != ValMap {
 				return ArrayVal([]Value{})
 			}
 			return ArrayVal(args[0].AsMap().Values())
-		},
-		"contains": func(args []Value) Value {
+		}
+	case "contains":
+		return func(args []Value) Value {
 			if len(args) < 2 {
 				return FalseValue
 			}
@@ -568,8 +583,9 @@ func (vm *VM) registerBuiltins() {
 			default:
 				return FalseValue
 			}
-		},
-		"sort": func(args []Value) Value {
+		}
+	case "sort":
+		return func(args []Value) Value {
 			if len(args) == 0 || args[0].Type != ValArray {
 				return NilValue
 			}
@@ -579,8 +595,9 @@ func (vm *VM) registerBuiltins() {
 				return arr[i].AsNumber() < arr[j].AsNumber()
 			})
 			return ArrayVal(arr)
-		},
-		"reverse": func(args []Value) Value {
+		}
+	case "reverse":
+		return func(args []Value) Value {
 			if len(args) == 0 || args[0].Type != ValArray {
 				return NilValue
 			}
@@ -590,8 +607,9 @@ func (vm *VM) registerBuiltins() {
 				arr[len(src)-1-i] = v
 			}
 			return ArrayVal(arr)
-		},
-		"abs": func(args []Value) Value {
+		}
+	case "abs":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return IntVal(0)
 			}
@@ -604,8 +622,9 @@ func (vm *VM) registerBuiltins() {
 				return v
 			}
 			return FloatVal(math.Abs(v.AsNumber()))
-		},
-		"max": func(args []Value) Value {
+		}
+	case "max":
+		return func(args []Value) Value {
 			if len(args) < 2 {
 				return NilValue
 			}
@@ -613,8 +632,9 @@ func (vm *VM) registerBuiltins() {
 				return args[0]
 			}
 			return args[1]
-		},
-		"min": func(args []Value) Value {
+		}
+	case "min":
+		return func(args []Value) Value {
 			if len(args) < 2 {
 				return NilValue
 			}
@@ -622,8 +642,9 @@ func (vm *VM) registerBuiltins() {
 				return args[0]
 			}
 			return args[1]
-		},
-		"range": func(args []Value) Value {
+		}
+	case "range":
+		return func(args []Value) Value {
 			if len(args) == 0 {
 				return ArrayVal([]Value{})
 			}
@@ -633,8 +654,9 @@ func (vm *VM) registerBuiltins() {
 				arr[i] = IntVal(int64(i))
 			}
 			return ArrayVal(arr)
-		},
-		"slice": func(args []Value) Value {
+		}
+	case "slice":
+		return func(args []Value) Value {
 			if len(args) < 3 || args[0].Type != ValArray {
 				return NilValue
 			}
@@ -653,11 +675,15 @@ func (vm *VM) registerBuiltins() {
 			cp := make([]Value, end-start)
 			copy(cp, arr[start:end])
 			return ArrayVal(cp)
-		},
+		}
+	default:
+		return nil
 	}
+}
 
+func (vm *VM) registerBuiltins() {
 	for i, name := range compiler.BuiltinNames() {
-		if fn, ok := builtins[name]; ok {
+		if fn := vm.resolveBuiltin(name); fn != nil {
 			vm.globals[i] = NativeFuncVal(fn)
 		}
 	}

@@ -2,10 +2,35 @@ package vm
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/Mustafa4ngin/PrismLang/pkg/compiler"
 )
+
+type valueKey struct {
+	typ  ValueType
+	ival int64
+	sval string
+	bval bool
+}
+
+func (v Value) mapKey() valueKey {
+	switch v.Type {
+	case ValInt:
+		return valueKey{typ: ValInt, ival: v.AsInt()}
+	case ValFloat:
+		return valueKey{typ: ValFloat, ival: int64(math.Float64bits(v.AsFloat()))}
+	case ValString:
+		return valueKey{typ: ValString, sval: v.AsString()}
+	case ValBool:
+		return valueKey{typ: ValBool, bval: v.AsBool()}
+	case ValNil:
+		return valueKey{typ: ValNil}
+	default:
+		return valueKey{typ: v.Type, sval: fmt.Sprintf("%p", v.data)}
+	}
+}
 
 type ValueType int
 
@@ -181,41 +206,48 @@ type Upvalue struct {
 type OrderedMap struct {
 	keys   []Value
 	values []Value
+	index  map[valueKey]int
 }
 
 func NewOrderedMap() *OrderedMap {
-	return &OrderedMap{}
+	return &OrderedMap{
+		index: make(map[valueKey]int),
+	}
 }
 
 func (m *OrderedMap) Set(key, value Value) {
-	for i, k := range m.keys {
-		if k.Equals(key) {
-			m.values[i] = value
-			return
-		}
+	k := key.mapKey()
+	if idx, ok := m.index[k]; ok {
+		m.values[idx] = value
+		return
 	}
+	m.index[k] = len(m.keys)
 	m.keys = append(m.keys, key)
 	m.values = append(m.values, value)
 }
 
 func (m *OrderedMap) Get(key Value) (Value, bool) {
-	for i, k := range m.keys {
-		if k.Equals(key) {
-			return m.values[i], true
-		}
+	if idx, ok := m.index[key.mapKey()]; ok {
+		return m.values[idx], true
 	}
 	return NilValue, false
 }
 
 func (m *OrderedMap) Delete(key Value) bool {
-	for i, k := range m.keys {
-		if k.Equals(key) {
-			m.keys = append(m.keys[:i], m.keys[i+1:]...)
-			m.values = append(m.values[:i], m.values[i+1:]...)
-			return true
+	k := key.mapKey()
+	idx, ok := m.index[k]
+	if !ok {
+		return false
+	}
+	delete(m.index, k)
+	m.keys = append(m.keys[:idx], m.keys[idx+1:]...)
+	m.values = append(m.values[:idx], m.values[idx+1:]...)
+	for mk, mi := range m.index {
+		if mi > idx {
+			m.index[mk] = mi - 1
 		}
 	}
-	return false
+	return true
 }
 
 func (m *OrderedMap) Len() int { return len(m.keys) }
@@ -233,12 +265,8 @@ func (m *OrderedMap) Values() []Value {
 }
 
 func (m *OrderedMap) Contains(key Value) bool {
-	for _, k := range m.keys {
-		if k.Equals(key) {
-			return true
-		}
-	}
-	return false
+	_, ok := m.index[key.mapKey()]
+	return ok
 }
 
 func (m *OrderedMap) String() string {
