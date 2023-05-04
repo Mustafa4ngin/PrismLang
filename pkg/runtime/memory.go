@@ -70,6 +70,7 @@ func (mp *MemoryPool) Free(id AllocID) bool {
 	mp.totalFreed += alloc.Size
 	mp.currentUsage -= alloc.Size
 	mp.freeCount++
+	delete(mp.allocations, id)
 
 	return true
 }
@@ -92,8 +93,8 @@ func (mp *MemoryPool) Stats() MemoryStats {
 func (mp *MemoryPool) IsAlive(id AllocID) bool {
 	mp.mu.Lock()
 	defer mp.mu.Unlock()
-	alloc, exists := mp.allocations[id]
-	return exists && !alloc.Freed
+	_, exists := mp.allocations[id]
+	return exists
 }
 
 func (mp *MemoryPool) GetAllocation(id AllocID) (*Allocation, bool) {
@@ -111,11 +112,9 @@ func (mp *MemoryPool) LiveAllocations() []Allocation {
 	mp.mu.Lock()
 	defer mp.mu.Unlock()
 
-	result := make([]Allocation, 0)
+	result := make([]Allocation, 0, len(mp.allocations))
 	for _, alloc := range mp.allocations {
-		if !alloc.Freed {
-			result = append(result, *alloc)
-		}
+		result = append(result, *alloc)
 	}
 	return result
 }

@@ -31,7 +31,7 @@ type GCObject struct {
 	Size     int64
 	TypeName string
 	Marked   bool
-	Refs     []AllocID
+	Refs     map[AllocID]struct{}
 }
 
 type GarbageCollector struct {
@@ -76,7 +76,7 @@ func (gc *GarbageCollector) AllocObject(size int64, typeName string) AllocID {
 		ID:       id,
 		Size:     size,
 		TypeName: typeName,
-		Refs:     make([]AllocID, 0),
+		Refs:     make(map[AllocID]struct{}),
 	}
 
 	if gc.pool.Stats().CurrentUsage > gc.threshold {
@@ -91,12 +91,7 @@ func (gc *GarbageCollector) AddRef(from, to AllocID) {
 	defer gc.mu.Unlock()
 
 	if obj, exists := gc.objects[from]; exists {
-		for _, ref := range obj.Refs {
-			if ref == to {
-				return
-			}
-		}
-		obj.Refs = append(obj.Refs, to)
+		obj.Refs[to] = struct{}{}
 	}
 }
 
@@ -105,12 +100,7 @@ func (gc *GarbageCollector) RemoveRef(from, to AllocID) {
 	defer gc.mu.Unlock()
 
 	if obj, exists := gc.objects[from]; exists {
-		for i, ref := range obj.Refs {
-			if ref == to {
-				obj.Refs = append(obj.Refs[:i], obj.Refs[i+1:]...)
-				return
-			}
-		}
+		delete(obj.Refs, to)
 	}
 }
 
@@ -175,7 +165,7 @@ func (gc *GarbageCollector) markObject(id AllocID, stats *GCStats) {
 	obj.Marked = true
 	stats.ObjectsMarked++
 
-	for _, refID := range obj.Refs {
+	for refID := range obj.Refs {
 		gc.markObject(refID, stats)
 	}
 }
