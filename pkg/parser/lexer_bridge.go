@@ -16,14 +16,14 @@ func newInternalLexer(source, filename string) *internalLexer {
 
 func (il *internalLexer) Tokenize() []token.Token {
 	raw := il.lex.Tokenize()
-	filtered := make([]token.Token, 0, len(raw))
+	n := 0
 	for _, tok := range raw {
-		if tok.Type == token.TOKEN_NEWLINE {
-			continue
+		if tok.Type != token.TOKEN_NEWLINE {
+			raw[n] = tok
+			n++
 		}
-		filtered = append(filtered, tok)
 	}
-	return filtered
+	return raw[:n]
 }
 
 func (il *internalLexer) Errors() *errors.ErrorList {

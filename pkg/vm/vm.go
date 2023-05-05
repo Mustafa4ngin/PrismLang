@@ -79,6 +79,9 @@ func (vm *VM) peek(offset int) Value {
 }
 
 func (vm *VM) Run(fn *compiler.FunctionObj) (Value, error) {
+	vm.output = vm.output[:0]
+	vm.sp = 0
+	vm.fp = 0
 	vm.registerBuiltins()
 
 	cl := &Closure{Function: fn}

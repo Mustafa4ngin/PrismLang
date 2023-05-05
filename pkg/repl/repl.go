@@ -19,12 +19,14 @@ type REPL struct {
 	input  io.Reader
 	output io.Writer
 	lines  []string
+	vm     *vm.VM
 }
 
 func New(input io.Reader, output io.Writer) *REPL {
 	return &REPL{
 		input:  input,
 		output: output,
+		vm:     vm.New(),
 	}
 }
 
@@ -90,14 +92,13 @@ func (r *REPL) eval(source string) {
 		return
 	}
 
-	v := vm.New()
-	_, err := v.Run(fn)
+	_, err := r.vm.Run(fn)
 	if err != nil {
 		r.printf("Runtime error: %s\n", err)
 		return
 	}
 
-	for _, line := range v.Output() {
+	for _, line := range r.vm.Output() {
 		r.printf("%s\n", line)
 	}
 }

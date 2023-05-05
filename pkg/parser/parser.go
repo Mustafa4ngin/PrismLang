@@ -453,7 +453,10 @@ func (p *Parser) parsePrimary() ast.Expr {
 
 func (p *Parser) parseIntLiteral() ast.Expr {
 	tok := p.advance()
-	literal := strings.ReplaceAll(tok.Literal, "_", "")
+	literal := tok.Literal
+	if strings.ContainsRune(literal, '_') {
+		literal = strings.ReplaceAll(literal, "_", "")
+	}
 	var value int64
 	var err error
 	if strings.HasPrefix(literal, "0x") || strings.HasPrefix(literal, "0X") {
@@ -474,7 +477,10 @@ func (p *Parser) parseIntLiteral() ast.Expr {
 
 func (p *Parser) parseFloatLiteral() ast.Expr {
 	tok := p.advance()
-	literal := strings.ReplaceAll(tok.Literal, "_", "")
+	literal := tok.Literal
+	if strings.ContainsRune(literal, '_') {
+		literal = strings.ReplaceAll(literal, "_", "")
+	}
 	value, err := strconv.ParseFloat(literal, 64)
 	if err != nil {
 		p.addError(tok.Span, fmt.Sprintf("invalid float literal: %s", tok.Literal))
