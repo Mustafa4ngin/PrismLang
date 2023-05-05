@@ -64,14 +64,25 @@ func NewType(kind TypeKind) *Type {
 	return &Type{Kind: kind}
 }
 
-func IntType() *Type    { return &Type{Kind: TypeInt} }
-func FloatType() *Type  { return &Type{Kind: TypeFloat} }
-func BoolType() *Type   { return &Type{Kind: TypeBool} }
-func StringType() *Type { return &Type{Kind: TypeString} }
-func NilType() *Type    { return &Type{Kind: TypeNil} }
-func AnyType() *Type    { return &Type{Kind: TypeAny} }
-func VoidType() *Type   { return &Type{Kind: TypeVoid} }
-func UnknownType() *Type { return &Type{Kind: TypeUnknown} }
+var (
+	intSingleton     = &Type{Kind: TypeInt}
+	floatSingleton   = &Type{Kind: TypeFloat}
+	boolSingleton    = &Type{Kind: TypeBool}
+	stringSingleton  = &Type{Kind: TypeString}
+	nilSingleton     = &Type{Kind: TypeNil}
+	anySingleton     = &Type{Kind: TypeAny}
+	voidSingleton    = &Type{Kind: TypeVoid}
+	unknownSingleton = &Type{Kind: TypeUnknown}
+)
+
+func IntType() *Type     { return intSingleton }
+func FloatType() *Type   { return floatSingleton }
+func BoolType() *Type    { return boolSingleton }
+func StringType() *Type  { return stringSingleton }
+func NilType() *Type     { return nilSingleton }
+func AnyType() *Type     { return anySingleton }
+func VoidType() *Type    { return voidSingleton }
+func UnknownType() *Type { return unknownSingleton }
 
 func ArrayType(elem *Type) *Type {
 	return &Type{Kind: TypeArray, ElemType: elem}
@@ -182,9 +193,10 @@ func PromoteNumeric(a, b *Type) *Type {
 }
 
 type Scope struct {
-	parent   *Scope
-	symbols  map[string]*Type
-	depth    int
+	parent      *Scope
+	symbols     map[string]*Type
+	lookupCache map[string]*Type
+	depth       int
 }
 
 func NewScope(parent *Scope) *Scope {
@@ -193,22 +205,28 @@ func NewScope(parent *Scope) *Scope {
 		depth = parent.depth + 1
 	}
 	return &Scope{
-		parent:  parent,
-		symbols: make(map[string]*Type),
-		depth:   depth,
+		parent:      parent,
+		symbols:     make(map[string]*Type),
+		lookupCache: make(map[string]*Type),
+		depth:       depth,
 	}
 }
 
 func (s *Scope) Define(name string, typ *Type) {
 	s.symbols[name] = typ
+	s.lookupCache[name] = typ
 }
 
 func (s *Scope) Lookup(name string) (*Type, bool) {
-	if typ, ok := s.symbols[name]; ok {
+	if typ, ok := s.lookupCache[name]; ok {
 		return typ, true
 	}
 	if s.parent != nil {
-		return s.parent.Lookup(name)
+		typ, ok := s.parent.Lookup(name)
+		if ok {
+			s.lookupCache[name] = typ
+		}
+		return typ, ok
 	}
 	return nil, false
 }
