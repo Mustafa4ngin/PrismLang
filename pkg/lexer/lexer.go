@@ -345,6 +345,9 @@ func (l *Lexer) nextToken() token.Token {
 		return token.NewToken(token.TOKEN_MINUS, "-", l.makeSpan(start))
 	case '*':
 		if l.match('*') {
+			if l.match('=') {
+				return token.NewToken(token.TOKEN_POWER_ASSIGN, "**=", l.makeSpan(start))
+			}
 			return token.NewToken(token.TOKEN_POWER, "**", l.makeSpan(start))
 		}
 		if l.match('=') {
@@ -357,6 +360,9 @@ func (l *Lexer) nextToken() token.Token {
 		}
 		return token.NewToken(token.TOKEN_SLASH, "/", l.makeSpan(start))
 	case '%':
+		if l.match('=') {
+			return token.NewToken(token.TOKEN_PERCENT_ASSIGN, "%=", l.makeSpan(start))
+		}
 		return token.NewToken(token.TOKEN_PERCENT, "%", l.makeSpan(start))
 	case '=':
 		if l.match('=') {

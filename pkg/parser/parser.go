@@ -344,7 +344,8 @@ func (p *Parser) parsePrecedence(minPrec precedence) ast.Expr {
 		tok := p.peek()
 		switch tok.Type {
 		case token.TOKEN_ASSIGN, token.TOKEN_PLUS_ASSIGN, token.TOKEN_MINUS_ASSIGN,
-			token.TOKEN_STAR_ASSIGN, token.TOKEN_SLASH_ASSIGN:
+			token.TOKEN_STAR_ASSIGN, token.TOKEN_SLASH_ASSIGN,
+			token.TOKEN_PERCENT_ASSIGN, token.TOKEN_POWER_ASSIGN:
 			op := p.advance()
 			right := p.parsePrecedence(precAssign)
 			left = &ast.AssignExpr{
@@ -377,7 +378,8 @@ func (p *Parser) parsePrecedence(minPrec precedence) ast.Expr {
 func (p *Parser) infixPrecedence(typ token.TokenType) precedence {
 	switch typ {
 	case token.TOKEN_ASSIGN, token.TOKEN_PLUS_ASSIGN, token.TOKEN_MINUS_ASSIGN,
-		token.TOKEN_STAR_ASSIGN, token.TOKEN_SLASH_ASSIGN:
+		token.TOKEN_STAR_ASSIGN, token.TOKEN_SLASH_ASSIGN,
+		token.TOKEN_PERCENT_ASSIGN, token.TOKEN_POWER_ASSIGN:
 		return precAssign
 	case token.TOKEN_OR:
 		return precOr

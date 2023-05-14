@@ -655,6 +655,10 @@ func (c *Compiler) compileAssign(expr *ast.AssignExpr) {
 			c.emit(OpMul, line)
 		case token.TOKEN_SLASH_ASSIGN:
 			c.emit(OpDiv, line)
+		case token.TOKEN_PERCENT_ASSIGN:
+			c.emit(OpMod, line)
+		case token.TOKEN_POWER_ASSIGN:
+			c.emit(OpPow, line)
 		}
 	} else {
 		c.compileExpr(expr.Value)
