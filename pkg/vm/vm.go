@@ -679,8 +679,274 @@ func (vm *VM) resolveBuiltin(name string) NativeFunction {
 			copy(cp, arr[start:end])
 			return ArrayVal(cp)
 		}
+	// --- Type checking builtins ---
+	case "isInt":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			return BoolVal(args[0].Type == ValInt)
+		}
+	case "isFloat":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			return BoolVal(args[0].Type == ValFloat)
+		}
+	case "isString":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			return BoolVal(args[0].Type == ValString)
+		}
+	case "isBool":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			return BoolVal(args[0].Type == ValBool)
+		}
+	case "isNil":
+		return func(args []Value) Value {
+			if len(args) == 0 { return TrueValue }
+			return BoolVal(args[0].Type == ValNil)
+		}
+	case "isArray":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			return BoolVal(args[0].Type == ValArray)
+		}
+	case "isMap":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			return BoolVal(args[0].Type == ValMap)
+		}
+	case "isFunction":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FalseValue }
+			t := args[0].Type
+			return BoolVal(t == ValFunction || t == ValClosure || t == ValNativeFunc)
+		}
+	// --- Conversion builtins ---
+	case "toInt":
+		return func(args []Value) Value {
+			if len(args) == 0 { return IntVal(0) }
+			return IntVal(int64(args[0].AsNumber()))
+		}
+	case "toFloat":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FloatVal(0) }
+			return FloatVal(args[0].AsNumber())
+		}
+	case "toString":
+		return func(args []Value) Value {
+			if len(args) == 0 { return StringVal("") }
+			return StringVal(args[0].String())
+		}
+	// --- Assert/panic builtins ---
+	case "assert":
+		return func(args []Value) Value {
+			if len(args) == 0 || !args[0].IsTruthy() {
+				msg := "assertion failed"
+				if len(args) > 1 && args[1].Type == ValString {
+					msg = args[1].AsString()
+				}
+				panic(msg)
+			}
+			return NilValue
+		}
+	case "panic":
+		return func(args []Value) Value {
+			msg := "panic"
+			if len(args) > 0 { msg = args[0].String() }
+			panic(msg)
+		}
+	// --- Array builtins ---
+	case "find":
+		return func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValArray { return NilValue }
+			arr := args[0].AsArray()
+			fn := args[1]
+			for _, v := range arr {
+				result := vm.callFunction(fn, []Value{v})
+				if result.IsTruthy() { return v }
+			}
+			return NilValue
+		}
+	case "indexOf":
+		return func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValArray { return IntVal(-1) }
+			for i, v := range args[0].AsArray() {
+				if v.Equals(args[1]) { return IntVal(int64(i)) }
+			}
+			return IntVal(-1)
+		}
+	case "every":
+		return func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValArray { return FalseValue }
+			for _, v := range args[0].AsArray() {
+				if !vm.callFunction(args[1], []Value{v}).IsTruthy() { return FalseValue }
+			}
+			return TrueValue
+		}
+	case "some":
+		return func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValArray { return FalseValue }
+			for _, v := range args[0].AsArray() {
+				if vm.callFunction(args[1], []Value{v}).IsTruthy() { return TrueValue }
+			}
+			return FalseValue
+		}
+	case "flat":
+		return func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValArray { return ArrayVal([]Value{}) }
+			var result []Value
+			for _, v := range args[0].AsArray() {
+				if v.Type == ValArray {
+					result = append(result, v.AsArray()...)
+				} else {
+					result = append(result, v)
+				}
+			}
+			return ArrayVal(result)
+		}
+	// --- String builtins ---
+	case "join":
+		return func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValArray { return StringVal("") }
+			arr := args[0].AsArray()
+			sep := args[1].AsString()
+			parts := make([]string, len(arr))
+			for i, v := range arr { parts[i] = v.String() }
+			return StringVal(strings.Join(parts, sep))
+		}
+	case "split":
+		return func(args []Value) Value {
+			if len(args) < 2 { return ArrayVal([]Value{}) }
+			parts := strings.Split(args[0].AsString(), args[1].AsString())
+			result := make([]Value, len(parts))
+			for i, p := range parts { result[i] = StringVal(p) }
+			return ArrayVal(result)
+		}
+	case "replace":
+		return func(args []Value) Value {
+			if len(args) < 3 { return NilValue }
+			return StringVal(strings.ReplaceAll(args[0].AsString(), args[1].AsString(), args[2].AsString()))
+		}
+	case "trim":
+		return func(args []Value) Value {
+			if len(args) == 0 { return StringVal("") }
+			return StringVal(strings.TrimSpace(args[0].AsString()))
+		}
+	case "upper":
+		return func(args []Value) Value {
+			if len(args) == 0 { return StringVal("") }
+			return StringVal(strings.ToUpper(args[0].AsString()))
+		}
+	case "lower":
+		return func(args []Value) Value {
+			if len(args) == 0 { return StringVal("") }
+			return StringVal(strings.ToLower(args[0].AsString()))
+		}
+	case "charAt":
+		return func(args []Value) Value {
+			if len(args) < 2 { return StringVal("") }
+			s := []rune(args[0].AsString())
+			idx := int(args[1].AsInt())
+			if idx < 0 { idx = len(s) + idx }
+			if idx < 0 || idx >= len(s) { return StringVal("") }
+			return StringVal(string(s[idx]))
+		}
+	case "startsWith":
+		return func(args []Value) Value {
+			if len(args) < 2 { return FalseValue }
+			return BoolVal(strings.HasPrefix(args[0].AsString(), args[1].AsString()))
+		}
+	case "endsWith":
+		return func(args []Value) Value {
+			if len(args) < 2 { return FalseValue }
+			return BoolVal(strings.HasSuffix(args[0].AsString(), args[1].AsString()))
+		}
+	// --- Math builtins ---
+	case "floor":
+		return func(args []Value) Value {
+			if len(args) == 0 { return IntVal(0) }
+			return IntVal(int64(math.Floor(args[0].AsNumber())))
+		}
+	case "ceil":
+		return func(args []Value) Value {
+			if len(args) == 0 { return IntVal(0) }
+			return IntVal(int64(math.Ceil(args[0].AsNumber())))
+		}
+	case "round":
+		return func(args []Value) Value {
+			if len(args) == 0 { return IntVal(0) }
+			return IntVal(int64(math.Round(args[0].AsNumber())))
+		}
+	case "sqrt":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FloatVal(0) }
+			return FloatVal(math.Sqrt(args[0].AsNumber()))
+		}
+	case "pow":
+		return func(args []Value) Value {
+			if len(args) < 2 { return FloatVal(0) }
+			return FloatVal(math.Pow(args[0].AsNumber(), args[1].AsNumber()))
+		}
+	case "log":
+		return func(args []Value) Value {
+			if len(args) == 0 { return FloatVal(0) }
+			return FloatVal(math.Log(args[0].AsNumber()))
+		}
+	// --- Map builtins ---
+	case "hasKey":
+		return func(args []Value) Value {
+			if len(args) < 2 || args[0].Type != ValMap { return FalseValue }
+			return BoolVal(args[0].AsMap().Contains(args[1]))
+		}
+	case "merge":
+		return func(args []Value) Value {
+			if len(args) < 2 { return NilValue }
+			result := NewOrderedMap()
+			for _, arg := range args {
+				if arg.Type != ValMap { continue }
+				m := arg.AsMap()
+				ks := m.Keys()
+				vs := m.Values()
+				for i := range ks { result.Set(ks[i], vs[i]) }
+			}
+			return MapVal(result)
+		}
+	case "entries":
+		return func(args []Value) Value {
+			if len(args) == 0 || args[0].Type != ValMap { return ArrayVal([]Value{}) }
+			m := args[0].AsMap()
+			ks := m.Keys()
+			vs := m.Values()
+			result := make([]Value, len(ks))
+			for i := range ks {
+				result[i] = ArrayVal([]Value{ks[i], vs[i]})
+			}
+			return ArrayVal(result)
+		}
 	default:
 		return nil
+	}
+}
+
+func (vm *VM) callFunction(fn Value, args []Value) Value {
+	switch fn.Type {
+	case ValClosure:
+		cl := fn.AsClosure()
+		oldSp := vm.sp
+		oldFp := vm.fp
+		vm.push(fn)
+		for _, a := range args { vm.push(a) }
+		vm.frames[vm.fp] = CallFrame{closure: cl, ip: 0, base: vm.sp - len(args)}
+		vm.fp++
+		result, err := vm.execute()
+		if err != nil { return NilValue }
+		vm.sp = oldSp
+		vm.fp = oldFp
+		return result
+	case ValNativeFunc:
+		return fn.AsNativeFunc()(args)
+	default:
+		return NilValue
 	}
 }
 

@@ -39,6 +39,14 @@ var builtinNames = []string{
 	"push", "pop", "keys", "values", "contains", "sort", "reverse",
 	"abs", "max", "min", "range", "slice",
 	"map", "filter", "reduce",
+	"isInt", "isFloat", "isString", "isBool", "isNil", "isArray", "isMap", "isFunction",
+	"toInt", "toFloat", "toString",
+	"assert", "panic",
+	"find", "indexOf", "every", "some", "flat",
+	"join", "split", "replace", "trim", "upper", "lower",
+	"charAt", "startsWith", "endsWith",
+	"floor", "ceil", "round", "sqrt", "pow", "log",
+	"hasKey", "merge", "entries",
 }
 
 func NewCompiler() *Compiler {
