@@ -65,6 +65,30 @@ func (n *StringLiteral) String() string   { return fmt.Sprintf("%q", n.Value) }
 func (n *StringLiteral) nodeMarker()      {}
 func (n *StringLiteral) exprMarker()      {}
 
+type TemplateLiteral struct {
+	Parts []Expr // alternating StringLiteral and expression
+	Pos   token.Span
+}
+
+func (n *TemplateLiteral) Span() token.Span { return n.Pos }
+func (n *TemplateLiteral) String() string {
+	var sb strings.Builder
+	sb.WriteByte('`')
+	for _, p := range n.Parts {
+		if s, ok := p.(*StringLiteral); ok {
+			sb.WriteString(s.Value)
+		} else {
+			sb.WriteString("${")
+			sb.WriteString(p.String())
+			sb.WriteByte('}')
+		}
+	}
+	sb.WriteByte('`')
+	return sb.String()
+}
+func (n *TemplateLiteral) nodeMarker() {}
+func (n *TemplateLiteral) exprMarker() {}
+
 type NilLiteral struct {
 	Pos token.Span
 }
@@ -406,6 +430,10 @@ func Walk(node Node, visit func(Node) bool) {
 	case *AssignExpr:
 		Walk(n.Target, visit)
 		Walk(n.Value, visit)
+	case *TemplateLiteral:
+		for _, p := range n.Parts {
+			Walk(p, visit)
+		}
 	}
 }
 

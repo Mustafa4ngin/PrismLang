@@ -413,6 +413,8 @@ func (c *Compiler) compileExpr(expr ast.Expr) {
 		c.compileFn(e)
 	case *ast.AssignExpr:
 		c.compileAssign(e)
+	case *ast.TemplateLiteral:
+		c.compileTemplate(e)
 	default:
 		c.addError(expr.Span(), fmt.Sprintf("unsupported expression type: %T", expr))
 	}
@@ -685,6 +687,23 @@ func (c *Compiler) compileAssign(expr *ast.AssignExpr) {
 		c.compileExpr(idxExpr.Object)
 		c.compileExpr(idxExpr.Index)
 		c.emit(OpSetIndex, line)
+	}
+}
+
+func (c *Compiler) compileTemplate(expr *ast.TemplateLiteral) {
+	line := expr.Pos.Start.Line
+	for i, part := range expr.Parts {
+		c.compileExpr(part)
+		if _, ok := part.(*ast.StringLiteral); !ok {
+			strIdx := c.resolveGlobal("toString")
+			c.emitWithOperand(OpGetGlobal, uint16(strIdx), line)
+			c.emit(OpCall, line)
+			c.chunk().WriteOperand(1, line)
+			// swap: result is on top, need to concat
+		}
+		if i > 0 {
+			c.emit(OpAdd, line)
+		}
 	}
 }
 

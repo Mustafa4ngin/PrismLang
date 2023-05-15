@@ -188,6 +188,54 @@ func (l *Lexer) readString(quote rune) token.Token {
 	return token.NewToken(token.TOKEN_STRING, sb.String(), l.makeSpan(start))
 }
 
+func (l *Lexer) readTemplateString() token.Token {
+	start := l.currentPos()
+	l.advance() // skip opening backtick
+
+	var sb strings.Builder
+	hasInterp := false
+	for {
+		ch := l.peek()
+		if ch == 0 {
+			l.errors.AddError(errors.PhaseLexer, l.makeSpan(start), "unterminated template string")
+			break
+		}
+		if ch == '`' {
+			l.advance()
+			break
+		}
+		if ch == '$' && l.peekAt(1) == '{' {
+			hasInterp = true
+			l.advance() // $
+			l.advance() // {
+			// For now, we treat template strings as plain strings
+			// by reading until } and converting the content
+			sb.WriteString("${")
+			depth := 1
+			for depth > 0 && l.pos < len(l.source) {
+				inner := l.peek()
+				if inner == '{' {
+					depth++
+				} else if inner == '}' {
+					depth--
+					if depth == 0 {
+						l.advance()
+						sb.WriteByte('}')
+						break
+					}
+				}
+				sb.WriteRune(l.advance())
+			}
+			continue
+		}
+		sb.WriteRune(l.advance())
+	}
+	if hasInterp {
+		return token.NewToken(token.TOKEN_TEMPLATE_STR, sb.String(), l.makeSpan(start))
+	}
+	return token.NewToken(token.TOKEN_STRING, sb.String(), l.makeSpan(start))
+}
+
 func (l *Lexer) readHexEscape(digits int) rune {
 	var value rune
 	for i := 0; i < digits; i++ {
@@ -312,6 +360,10 @@ func (l *Lexer) nextToken() token.Token {
 		start := l.currentPos()
 		l.advance()
 		return token.NewToken(token.TOKEN_NEWLINE, "\n", l.makeSpan(start))
+	}
+
+	if ch == '`' {
+		return l.readTemplateString()
 	}
 
 	if ch == '"' || ch == '\'' {

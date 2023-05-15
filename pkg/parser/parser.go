@@ -442,6 +442,8 @@ func (p *Parser) parsePrimary() ast.Expr {
 		return p.parseArrayLiteral()
 	case token.TOKEN_LBRACE:
 		return p.parseMapLiteral()
+	case token.TOKEN_TEMPLATE_STR:
+		return p.parseTemplateLiteral()
 	case token.TOKEN_FN:
 		return p.parseFnExpr()
 	case token.TOKEN_IF:
@@ -586,6 +588,50 @@ func (p *Parser) parseMemberExpr(object ast.Expr) *ast.MemberExpr {
 		Object: object, Member: member.Literal,
 		Pos: token.Span{Start: object.Span().Start, End: member.Span.End, File: object.Span().File},
 	}
+}
+
+func (p *Parser) parseTemplateLiteral() ast.Expr {
+	tok := p.advance()
+	raw := tok.Literal
+	var parts []ast.Expr
+	i := 0
+	for i < len(raw) {
+		dollarIdx := strings.Index(raw[i:], "${")
+		if dollarIdx == -1 {
+			parts = append(parts, &ast.StringLiteral{Value: raw[i:], Pos: tok.Span})
+			break
+		}
+		if dollarIdx > 0 {
+			parts = append(parts, &ast.StringLiteral{Value: raw[i : i+dollarIdx], Pos: tok.Span})
+		}
+		i += dollarIdx + 2
+		braceDepth := 1
+		exprStart := i
+		for i < len(raw) && braceDepth > 0 {
+			if raw[i] == '{' {
+				braceDepth++
+			} else if raw[i] == '}' {
+				braceDepth--
+			}
+			if braceDepth > 0 {
+				i++
+			}
+		}
+		exprStr := raw[exprStart:i]
+		i++ // skip closing }
+		subProg, errs := ParseSource(exprStr, tok.Span.File)
+		if errs.HasErrors() || len(subProg.Stmts) == 0 {
+			parts = append(parts, &ast.StringLiteral{Value: "<error>", Pos: tok.Span})
+		} else if es, ok := subProg.Stmts[0].(*ast.ExprStmt); ok {
+			parts = append(parts, es.Expression)
+		} else {
+			parts = append(parts, &ast.StringLiteral{Value: "<expr>", Pos: tok.Span})
+		}
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return &ast.TemplateLiteral{Parts: parts, Pos: tok.Span}
 }
 
 func ParseSource(source, filename string) (*ast.Program, *errors.ErrorList) {
