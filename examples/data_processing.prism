@@ -1,0 +1,54 @@
+// Array Data Processing in PrismLang
+
+let data = [12, 45, 7, 23, 56, 89, 34, 67, 1, 90]
+print("Data: " + toString(data))
+
+// Sum all elements
+fn sum(arr) {
+  let total = 0
+  let i = 0
+  while i < len(arr) {
+    total += arr[i]
+    i += 1
+  }
+  return total
+}
+
+// Filter elements above a threshold
+fn filterAbove(arr, threshold) {
+  let result = []
+  let i = 0
+  while i < len(arr) {
+    if arr[i] > threshold {
+      result = push(result, arr[i])
+    }
+    i += 1
+  }
+  return result
+}
+
+// Transform: square each element
+fn squareAll(arr) {
+  let result = []
+  let i = 0
+  while i < len(arr) {
+    result = push(result, arr[i] * arr[i])
+    i += 1
+  }
+  return result
+}
+
+print("Sum: " + toString(sum(data)))
+print("Count: " + toString(len(data)))
+
+let above50 = filterAbove(data, 50)
+print("Above 50: " + toString(above50))
+
+let small = [1, 2, 3, 4, 5]
+print("Squares: " + toString(squareAll(small)))
+
+// Find min and max
+let sorted = sort(data)
+print("Min: " + toString(sorted[0]))
+print("Max: " + toString(sorted[-1]))
+print("Sorted: " + toString(sorted))

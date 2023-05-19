@@ -1,0 +1,50 @@
+// Recursive Algorithms in PrismLang
+
+// Factorial
+fn factorial(n) {
+  if n <= 1 { return 1 }
+  return n * factorial(n - 1)
+}
+
+print("5! = " + toString(factorial(5)))
+print("10! = " + toString(factorial(10)))
+
+// Fibonacci
+fn fib(n) {
+  if n <= 1 { return n }
+  return fib(n - 1) + fib(n - 2)
+}
+
+let i = 0
+let fibs = []
+while i < 10 {
+  fibs = push(fibs, fib(i))
+  i += 1
+}
+print("Fib(0..9): " + toString(fibs))
+
+// Sum of digits
+fn digitSum(n) {
+  if n < 0 { n = -n }
+  if n < 10 { return n }
+  return n % 10 + digitSum(n / 10)
+}
+
+print("digitSum(12345) = " + toString(digitSum(12345)))
+
+// Power (recursive)
+fn power(base, exp) {
+  if exp == 0 { return 1 }
+  return base * power(base, exp - 1)
+}
+
+print("2^8 = " + toString(power(2, 8)))
+
+// GCD (Euclidean algorithm)
+fn gcd(a, b) {
+  if b == 0 { return a }
+  return gcd(b, a % b)
+}
+
+print("gcd(48, 18) = " + toString(gcd(48, 18)))
+print("gcd(100, 75) = " + toString(gcd(100, 75)))

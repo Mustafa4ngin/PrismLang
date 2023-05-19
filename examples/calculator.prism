@@ -1,0 +1,43 @@
+// Simple Calculator in PrismLang
+
+fn add(a, b) { return a + b }
+fn subtract(a, b) { return a - b }
+fn multiply(a, b) { return a * b }
+fn divide(a, b) {
+  if b == 0 { return "error: division by zero" }
+  return a / b
+}
+
+fn calculate(op, a, b) {
+  if op == "+" { return add(a, b) }
+  if op == "-" { return subtract(a, b) }
+  if op == "*" { return multiply(a, b) }
+  if op == "/" { return divide(a, b) }
+  return "error: unknown operator"
+}
+
+// Run some calculations
+let ops = ["+", "-", "*", "/"]
+let a = 20
+let b = 4
+
+let i = 0
+while i < len(ops) {
+  let result = calculate(ops[i], a, b)
+  print(toString(a) + " " + ops[i] + " " + toString(b) + " = " + toString(result))
+  i += 1
+}
+
+// Power calculation using repeated multiplication
+fn power(base, exp) {
+  let result = 1
+  let i = 0
+  while i < exp {
+    result = result * base
+    i += 1
+  }
+  return result
+}
+
+print("2^10 = " + toString(power(2, 10)))
+print("Division by zero: " + toString(divide(10, 0)))

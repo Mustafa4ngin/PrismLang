@@ -1,0 +1,52 @@
+// Bubble Sort in PrismLang
+
+fn bubbleSort(arr) {
+  let n = len(arr)
+  let i = 0
+  while i < n {
+    let j = 0
+    while j < n - i - 1 {
+      if arr[j] > arr[j + 1] {
+        let temp = arr[j]
+        arr[j] = arr[j + 1]
+        arr[j + 1] = temp
+      }
+      j += 1
+    }
+    i += 1
+  }
+  return arr
+}
+
+let numbers = [64, 34, 25, 12, 22, 11, 90]
+print("Unsorted: " + toString(numbers))
+
+let sorted = bubbleSort(numbers)
+print("Sorted:   " + toString(sorted))
+
+// Sort a small array
+let small = [5, 3, 1, 4, 2]
+print("Small sorted: " + toString(bubbleSort(small)))
+
+// Count swaps needed
+fn countSwaps(arr) {
+  let swaps = 0
+  let n = len(arr)
+  let i = 0
+  while i < n {
+    let j = 0
+    while j < n - i - 1 {
+      if arr[j] > arr[j + 1] {
+        let temp = arr[j]
+        arr[j] = arr[j + 1]
+        arr[j + 1] = temp
+        swaps += 1
+      }
+      j += 1
+    }
+    i += 1
+  }
+  return swaps
+}
+
+print("Swaps for [3,1,2]: " + toString(countSwaps([3, 1, 2])))

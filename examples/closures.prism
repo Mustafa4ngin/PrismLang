@@ -1,0 +1,53 @@
+// Closures in PrismLang
+
+// Counter: closure captures and mutates outer variable
+fn makeCounter() {
+  let count = 0
+  fn increment() {
+    count += 1
+    return count
+  }
+  return increment
+}
+
+let counter = makeCounter()
+print("Count: " + toString(counter()))
+print("Count: " + toString(counter()))
+print("Count: " + toString(counter()))
+
+// Adder factory: returns a function that adds n
+fn makeAdder(n) {
+  fn adder(x) { return x + n }
+  return adder
+}
+
+let add5 = makeAdder(5)
+let add10 = makeAdder(10)
+print("add5(3) = " + toString(add5(3)))
+print("add10(3) = " + toString(add10(3)))
+
+// Multiplier factory
+fn makeMultiplier(factor) {
+  fn mul(x) { return x * factor }
+  return mul
+}
+
+let double = makeMultiplier(2)
+let triple = makeMultiplier(3)
+print("double(7) = " + toString(double(7)))
+print("triple(7) = " + toString(triple(7)))
+
+// Accumulator: closure with running total
+fn makeAccumulator() {
+  let total = 0
+  fn add(n) {
+    total += n
+    return total
+  }
+  return add
+}
+
+let acc = makeAccumulator()
+print("Running total: " + toString(acc(10)))
+print("Running total: " + toString(acc(20)))
+print("Running total: " + toString(acc(30)))
