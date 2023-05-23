@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Mustafa4ngin/PrismLang/pkg/compiler"
 )
@@ -12,6 +13,34 @@ import (
 const MaxStackSize = 65536
 const MaxCallFrames = 256
 const InitialStackSize = 8192
+
+type InstructionProfile struct {
+	OpCounts map[compiler.Opcode]int64
+	OpTimes  map[compiler.Opcode]time.Duration
+	TotalOps int64
+}
+
+func NewInstructionProfile() *InstructionProfile {
+	return &InstructionProfile{
+		OpCounts: make(map[compiler.Opcode]int64),
+		OpTimes:  make(map[compiler.Opcode]time.Duration),
+	}
+}
+
+func (p *InstructionProfile) Record(op compiler.Opcode, elapsed time.Duration) {
+	p.OpCounts[op]++
+	p.OpTimes[op] += elapsed
+	p.TotalOps++
+}
+
+func (p *InstructionProfile) String() string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Total instructions: %d\n", p.TotalOps)
+	for op, count := range p.OpCounts {
+		fmt.Fprintf(&sb, "  %-16s count=%-8d time=%s\n", op, count, p.OpTimes[op])
+	}
+	return sb.String()
+}
 
 type CallFrame struct {
 	closure *Closure
@@ -26,6 +55,7 @@ type VM struct {
 	fp      int
 	globals []Value
 	output  []string
+	profile *InstructionProfile
 }
 
 func New() *VM {
@@ -39,6 +69,34 @@ func New() *VM {
 }
 
 func (vm *VM) Output() []string { return vm.output }
+
+func (vm *VM) EnableProfiling() {
+	vm.profile = NewInstructionProfile()
+}
+
+func (vm *VM) Profile() *InstructionProfile {
+	return vm.profile
+}
+
+func (vm *VM) stackTrace() string {
+	var sb strings.Builder
+	for i := vm.fp - 1; i >= 0; i-- {
+		f := vm.frames[i]
+		name := f.closure.Function.Name
+		line := f.closure.Function.Chunk.GetLine(f.ip)
+		fmt.Fprintf(&sb, "  at %s (line %d)\n", name, line)
+	}
+	return sb.String()
+}
+
+func (vm *VM) runtimeError(format string, args ...interface{}) error {
+	msg := fmt.Sprintf(format, args...)
+	trace := vm.stackTrace()
+	if trace != "" {
+		return fmt.Errorf("%s\nStack trace:\n%s", msg, trace)
+	}
+	return fmt.Errorf("%s", msg)
+}
 
 func (vm *VM) frame() *CallFrame {
 	return &vm.frames[vm.fp-1]

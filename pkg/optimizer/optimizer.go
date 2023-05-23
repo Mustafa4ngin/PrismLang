@@ -36,7 +36,9 @@ func New() *Optimizer {
 	return &Optimizer{
 		passes: []Pass{
 			&ConstantFoldPass{},
+			&StringFoldPass{},
 			&StrengthReducePass{},
+			&AlgebraicSimplifyPass{},
 			&BoolSimplifyPass{},
 			&DeadCodePass{},
 		},
