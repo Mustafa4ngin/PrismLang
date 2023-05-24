@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Mustafa4ngin/PrismLang/pkg/compiler"
@@ -365,4 +366,88 @@ func TestVMMultiplePrint(t *testing.T) {
 
 func TestVMCompoundAssign(t *testing.T) {
 	expectOutput(t, "let x = 10\nx += 5\nprint(x)", []string{"15"})
+}
+
+// --- Stack trace and profiling tests ---
+
+func runSourceExpectError(t *testing.T, input string) error {
+	t.Helper()
+	prog, errs := parser.ParseSource(input, "test")
+	if errs.HasErrors() {
+		t.Fatalf("parse error: %s", errs.Format())
+	}
+	c := compiler.NewCompiler()
+	fn := c.Compile(prog)
+	if c.Errors().HasErrors() {
+		t.Fatalf("compile error: %s", c.Errors().Format())
+	}
+	v := New()
+	_, err := v.Run(fn)
+	return err
+}
+
+func TestVMStackTrace(t *testing.T) {
+	// Call a non-callable value (an integer) from inside a function
+	// so the stack trace includes at least one frame.
+	src := `
+fn foo() {
+  let x = 42
+  x()
+}
+foo()
+`
+	err := runSourceExpectError(t, src)
+	if err == nil {
+		t.Fatal("expected a runtime error, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "cannot call value of type") {
+		t.Errorf("expected 'cannot call value of type' in error, got: %s", msg)
+	}
+	if !strings.Contains(msg, "Stack trace:") {
+		t.Errorf("expected 'Stack trace:' in error, got: %s", msg)
+	}
+	if !strings.Contains(msg, "at ") {
+		t.Errorf("expected 'at ' frame entry in stack trace, got: %s", msg)
+	}
+}
+
+func TestVMInstructionProfile(t *testing.T) {
+	prog, errs := parser.ParseSource("let x = 1 + 2\nprint(x)", "test")
+	if errs.HasErrors() {
+		t.Fatalf("parse error: %s", errs.Format())
+	}
+	c := compiler.NewCompiler()
+	fn := c.Compile(prog)
+	if c.Errors().HasErrors() {
+		t.Fatalf("compile error: %s", c.Errors().Format())
+	}
+
+	v := New()
+	v.EnableProfiling()
+	_, err := v.Run(fn)
+	if err != nil {
+		t.Fatalf("runtime error: %s", err)
+	}
+
+	p := v.Profile()
+	if p == nil {
+		t.Fatal("expected non-nil profile after EnableProfiling")
+	}
+	if p.TotalOps == 0 {
+		t.Error("expected TotalOps > 0")
+	}
+	// OpConstant must have been used (for the literals 1 and 2)
+	if p.OpCounts[compiler.OpConstant] == 0 {
+		t.Error("expected OpConstant count > 0")
+	}
+	// OpAdd must have been used for 1 + 2
+	if p.OpCounts[compiler.OpAdd] == 0 {
+		t.Error("expected OpAdd count > 0")
+	}
+	// String() should produce readable output
+	s := p.String()
+	if !strings.Contains(s, "Total instructions:") {
+		t.Errorf("expected 'Total instructions:' in profile string, got: %s", s)
+	}
 }
