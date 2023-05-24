@@ -159,6 +159,11 @@ func (vm *VM) execute() (Value, error) {
 
 		op := compiler.Opcode(vm.readByte())
 
+		var opStart time.Time
+		if vm.profile != nil {
+			opStart = time.Now()
+		}
+
 		switch op {
 		case compiler.OpConstant:
 			idx := vm.readOperand()
@@ -278,7 +283,7 @@ func (vm *VM) execute() (Value, error) {
 			case ValClosure:
 				cl := callee.AsClosure()
 				if vm.fp >= MaxCallFrames {
-					return NilValue, fmt.Errorf("call stack overflow")
+					return NilValue, vm.runtimeError("call stack overflow")
 				}
 				vm.frames[vm.fp] = CallFrame{
 					closure: cl,
@@ -296,7 +301,7 @@ func (vm *VM) execute() (Value, error) {
 				result := native(args)
 				vm.push(result)
 			default:
-				return NilValue, fmt.Errorf("cannot call value of type %d", callee.Type)
+				return NilValue, vm.runtimeError("cannot call value of type %d", callee.Type)
 			}
 
 		case compiler.OpReturn:
@@ -387,7 +392,11 @@ func (vm *VM) execute() (Value, error) {
 			return vm.peek(0), nil
 
 		default:
-			return NilValue, fmt.Errorf("unknown opcode: %d", op)
+			return NilValue, vm.runtimeError("unknown opcode: %d", op)
+		}
+
+		if vm.profile != nil {
+			vm.profile.Record(op, time.Since(opStart))
 		}
 	}
 }
