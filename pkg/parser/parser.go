@@ -317,6 +317,7 @@ type precedence int
 const (
 	precNone       precedence = iota
 	precAssign                // = += -= *= /=
+	precNilCoalesce           // ??
 	precOr                    // or
 	precAnd                   // and
 	precEquality              // == !=
@@ -381,6 +382,8 @@ func (p *Parser) infixPrecedence(typ token.TokenType) precedence {
 		token.TOKEN_STAR_ASSIGN, token.TOKEN_SLASH_ASSIGN,
 		token.TOKEN_PERCENT_ASSIGN, token.TOKEN_POWER_ASSIGN:
 		return precAssign
+	case token.TOKEN_QUESTION_QUESTION:
+		return precNilCoalesce
 	case token.TOKEN_OR:
 		return precOr
 	case token.TOKEN_AND:

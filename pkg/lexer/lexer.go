@@ -461,6 +461,13 @@ func (l *Lexer) nextToken() token.Token {
 		return token.NewToken(token.TOKEN_SEMICOLON, ";", l.makeSpan(start))
 	case '|':
 		return token.NewToken(token.TOKEN_PIPE, "|", l.makeSpan(start))
+	case '?':
+		if l.match('?') {
+			return token.NewToken(token.TOKEN_QUESTION_QUESTION, "??", l.makeSpan(start))
+		}
+		l.errors.AddError(errors.PhaseLexer, l.makeSpan(start),
+			fmt.Sprintf("unexpected character '%c' (U+%04X)", ch, ch))
+		return token.NewToken(token.TOKEN_ILLEGAL, string(ch), l.makeSpan(start))
 	default:
 		l.errors.AddError(errors.PhaseLexer, l.makeSpan(start),
 			fmt.Sprintf("unexpected character '%c' (U+%04X)", ch, ch))

@@ -448,6 +448,22 @@ func (c *Compiler) compileUnary(expr *ast.UnaryExpr) {
 func (c *Compiler) compileBinary(expr *ast.BinaryExpr) {
 	line := expr.Pos.Start.Line
 
+	if expr.Op == token.TOKEN_QUESTION_QUESTION {
+		c.compileExpr(expr.Left)
+		c.emit(OpDup, line)
+		c.emit(OpNil, line)
+		c.emit(OpNeq, line)
+		notNilJump := c.emitJump(OpJumpIfFalse, line)
+		skipJump := c.emitJump(OpJump, line)
+		c.patchJump(notNilJump)
+		c.emit(OpPop, line) // pop the false from comparison
+		c.emit(OpPop, line) // pop the nil left value
+		c.compileExpr(expr.Right)
+		c.patchJump(skipJump)
+		c.emit(OpPop, line) // pop the true from comparison (keep left value)
+		return
+	}
+
 	if expr.Op == token.TOKEN_AND {
 		c.compileExpr(expr.Left)
 		falseJump := c.emitJump(OpJumpIfFalse, line)
