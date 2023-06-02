@@ -492,25 +492,77 @@ func (vm *VM) indexSet(obj, index, value Value) {
 func (vm *VM) memberGet(obj Value, name string) Value {
 	switch obj.Type {
 	case ValArray:
+		arr := obj.AsArray()
 		switch name {
 		case "length":
-			return IntVal(int64(len(obj.AsArray())))
+			return IntVal(int64(len(arr)))
+		case "first":
+			if len(arr) > 0 {
+				return arr[0]
+			}
+			return NilValue
+		case "last":
+			if len(arr) > 0 {
+				return arr[len(arr)-1]
+			}
+			return NilValue
+		case "reversed":
+			cp := make([]Value, len(arr))
+			for i, v := range arr {
+				cp[len(arr)-1-i] = v
+			}
+			return ArrayVal(cp)
+		case "isEmpty":
+			return BoolVal(len(arr) == 0)
 		}
 	case ValString:
+		s := obj.AsString()
 		switch name {
 		case "length":
-			return IntVal(int64(len(obj.AsString())))
+			return IntVal(int64(len([]rune(s))))
 		case "upper":
-			return StringVal(strings.ToUpper(obj.AsString()))
+			return StringVal(strings.ToUpper(s))
 		case "lower":
-			return StringVal(strings.ToLower(obj.AsString()))
+			return StringVal(strings.ToLower(s))
 		case "trim":
-			return StringVal(strings.TrimSpace(obj.AsString()))
+			return StringVal(strings.TrimSpace(s))
+		case "reversed":
+			runes := []rune(s)
+			for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 {
+				runes[i], runes[j] = runes[j], runes[i]
+			}
+			return StringVal(string(runes))
+		case "chars":
+			runes := []rune(s)
+			chars := make([]Value, len(runes))
+			for i, r := range runes {
+				chars[i] = StringVal(string(r))
+			}
+			return ArrayVal(chars)
+		case "bytes":
+			bs := make([]Value, len(s))
+			for i := 0; i < len(s); i++ {
+				bs[i] = IntVal(int64(s[i]))
+			}
+			return ArrayVal(bs)
+		case "isEmpty":
+			return BoolVal(len(s) == 0)
+		case "isUpper":
+			return BoolVal(strings.ToUpper(s) == s && s != "")
+		case "isLower":
+			return BoolVal(strings.ToLower(s) == s && s != "")
 		}
 	case ValMap:
+		m := obj.AsMap()
 		switch name {
 		case "length":
-			return IntVal(int64(obj.AsMap().Len()))
+			return IntVal(int64(m.Len()))
+		case "keys":
+			return ArrayVal(m.Keys())
+		case "values":
+			return ArrayVal(m.Values())
+		case "isEmpty":
+			return BoolVal(m.Len() == 0)
 		}
 	}
 	return NilValue
