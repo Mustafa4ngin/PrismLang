@@ -131,21 +131,14 @@ print(result)
 `, []string{"[2, 4, 6, 8, 10]"})
 }
 
-func TestManualFilter(t *testing.T) {
+func TestArrayOperations(t *testing.T) {
 	runExpect(t, `
-fn isEvenFilter(arr) {
-  let result = []
-  let i = 0
-  while i < len(arr) {
-    if arr[i] % 2 == 0 {
-      result = push(result, arr[i])
-    }
-    i = i + 1
-  }
-  return result
-}
-print(isEvenFilter([1,2,3,4,5,6]))
-`, []string{"[2, 4, 6]"})
+let arr = [10, 20, 30, 40, 50]
+print(arr[0])
+print(arr[4])
+print(len(arr))
+print(arr[-1])
+`, []string{"10", "50", "5", "50"})
 }
 
 func TestManualReduce(t *testing.T) {
