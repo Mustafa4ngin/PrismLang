@@ -49,13 +49,15 @@ type CallFrame struct {
 }
 
 type VM struct {
-	stack   []Value
-	sp      int
-	frames  []CallFrame
-	fp      int
-	globals []Value
-	output  []string
-	profile *InstructionProfile
+	stack          []Value
+	sp             int
+	frames         []CallFrame
+	fp             int
+	globals        []Value
+	output         []string
+	profile        *InstructionProfile
+	maxInstructions int64
+	instrCount      int64
 }
 
 func New() *VM {
@@ -66,6 +68,14 @@ func New() *VM {
 		frames:  make([]CallFrame, MaxCallFrames),
 		globals: make([]Value, 1024),
 	}
+}
+
+func (vm *VM) SetMaxInstructions(n int64) {
+	vm.maxInstructions = n
+}
+
+func (vm *VM) InstructionCount() int64 {
+	return vm.instrCount
 }
 
 func (vm *VM) Output() []string { return vm.output }
@@ -140,6 +150,7 @@ func (vm *VM) Run(fn *compiler.FunctionObj) (Value, error) {
 	vm.output = vm.output[:0]
 	vm.sp = 0
 	vm.fp = 0
+	vm.instrCount = 0
 	vm.registerBuiltins()
 
 	cl := &Closure{Function: fn}
@@ -158,6 +169,11 @@ func (vm *VM) execute() (Value, error) {
 		}
 
 		op := compiler.Opcode(vm.readByte())
+
+		vm.instrCount++
+		if vm.maxInstructions > 0 && vm.instrCount > vm.maxInstructions {
+			return NilValue, vm.runtimeError("execution limit exceeded (%d instructions)", vm.maxInstructions)
+		}
 
 		var opStart time.Time
 		if vm.profile != nil {
