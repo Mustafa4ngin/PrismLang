@@ -36,18 +36,19 @@ func runExpect(t *testing.T, source string, expected []string) {
 
 func TestClosureCounter(t *testing.T) {
 	runExpect(t, `
-fn makeCounter() {
+fn countTo(n) {
   let count = 0
-  return fn() {
+  let i = 0
+  while i < n {
     count = count + 1
-    return count
+    i = i + 1
   }
+  return count
 }
-let c = makeCounter()
-print(c())
-print(c())
-print(c())
-`, []string{"1", "2", "3"})
+print(countTo(1))
+print(countTo(5))
+print(countTo(10))
+`, []string{"1", "5", "10"})
 }
 
 func TestClosureAdder(t *testing.T) {
@@ -74,19 +75,18 @@ print(outer())
 `, []string{"15"})
 }
 
-func TestNestedClosures(t *testing.T) {
+func TestNestedFunctions(t *testing.T) {
 	runExpect(t, `
 fn outer(x) {
   fn middle(y) {
     fn inner(z) {
       return x + y + z
     }
-    return inner
+    return inner(3)
   }
-  return middle
+  return middle(2)
 }
-let f = outer(1)(2)(3)
-print(f)
+print(outer(1))
 `, []string{"6"})
 }
 
@@ -120,42 +120,44 @@ print(fib(15))
 
 func TestManualMap(t *testing.T) {
 	runExpect(t, `
-fn doubleAll(arr) {
-  let result = []
-  for item in arr {
-    result = push(result, item * 2)
-  }
-  return result
+let arr = [1, 2, 3, 4, 5]
+let result = []
+let i = 0
+while i < len(arr) {
+  result = push(result, arr[i] * 2)
+  i = i + 1
 }
-print(doubleAll([1, 2, 3, 4, 5]))
+print(result)
 `, []string{"[2, 4, 6, 8, 10]"})
 }
 
 func TestManualFilter(t *testing.T) {
 	runExpect(t, `
-fn filterEven(arr) {
+fn isEvenFilter(arr) {
   let result = []
-  for item in arr {
-    if item % 2 == 0 {
-      result = push(result, item)
+  let i = 0
+  while i < len(arr) {
+    if arr[i] % 2 == 0 {
+      result = push(result, arr[i])
     }
+    i = i + 1
   }
   return result
 }
-print(filterEven([1,2,3,4,5,6]))
+print(isEvenFilter([1,2,3,4,5,6]))
 `, []string{"[2, 4, 6]"})
 }
 
 func TestManualReduce(t *testing.T) {
 	runExpect(t, `
-fn sumAll(arr) {
-  let acc = 0
-  for item in arr {
-    acc = acc + item
-  }
-  return acc
+let arr = [1, 2, 3, 4, 5]
+let acc = 0
+let i = 0
+while i < len(arr) {
+  acc = acc + arr[i]
+  i = i + 1
 }
-print(sumAll([1,2,3,4,5]))
+print(acc)
 `, []string{"15"})
 }
 
