@@ -1,0 +1,49 @@
+// String Processing Examples
+// PrismLang example: text manipulation utilities
+
+fn wordCount(text) {
+  let words = split(text, " ")
+  return len(words)
+}
+
+fn capitalize(s) {
+  if len(s) == 0 { return s }
+  let first = upper(charAt(s, 0))
+  let rest = lower(s)
+  return first + rest
+}
+
+fn isPalindrome(s) {
+  let chars = lower(s)
+  let reversed = chars.reversed
+  return chars == reversed
+}
+
+fn repeat(s, n) {
+  let result = ""
+  let i = 0
+  while i < n {
+    result = result + s
+    i = i + 1
+  }
+  return result
+}
+
+fn padRight(s, width, ch) {
+  while s.length < width {
+    s = s + ch
+  }
+  return s
+}
+
+// Demo
+let text = "hello world from prismlang"
+print("Word count: " + toString(wordCount(text)))
+
+print("Capitalize: " + capitalize("hello"))
+
+print("Is 'racecar' palindrome: " + toString(isPalindrome("racecar")))
+print("Is 'hello' palindrome: " + toString(isPalindrome("hello")))
+
+print("Repeat '*' 10: " + repeat("*", 10))
+print("Pad right: [" + padRight("hi", 10, ".") + "]")

@@ -1,0 +1,54 @@
+// Linked List using Maps
+// PrismLang example: data structure implementation
+
+fn newNode(value, next) {
+  return {"value": value, "next": next}
+}
+
+fn prepend(list, value) {
+  return newNode(value, list)
+}
+
+fn listLen(list) {
+  let count = 0
+  let current = list
+  while current != nil {
+    count = count + 1
+    current = current["next"]
+  }
+  return count
+}
+
+fn listGet(list, index) {
+  let current = list
+  let i = 0
+  while i < index {
+    if current == nil { return nil }
+    current = current["next"]
+    i = i + 1
+  }
+  if current == nil { return nil }
+  return current["value"]
+}
+
+fn listToArray(list) {
+  let result = []
+  let current = list
+  while current != nil {
+    result = push(result, current["value"])
+    current = current["next"]
+  }
+  return result
+}
+
+// Build a linked list: 1 -> 2 -> 3
+let list = nil
+list = prepend(list, 3)
+list = prepend(list, 2)
+list = prepend(list, 1)
+
+print("Length: " + toString(listLen(list)))
+print("Element 0: " + toString(listGet(list, 0)))
+print("Element 1: " + toString(listGet(list, 1)))
+print("Element 2: " + toString(listGet(list, 2)))
+print("As array: " + toString(listToArray(list)))
