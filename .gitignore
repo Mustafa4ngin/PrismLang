@@ -1,21 +1,12 @@
 # Binaries
+prism
 *.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-/prismlang
-/prism
-
-# Test binary
+*.out
 *.test
 
-# Output of go coverage
-*.out
-
-# Go workspace
-go.work
-go.work.sum
+# Build
+/bin/
+/dist/
 
 # IDE
 .idea/
@@ -28,6 +19,20 @@ go.work.sum
 .DS_Store
 Thumbs.db
 
-# Build
-build/
-dist/
+# Go
+vendor/
+go.sum
+
+# Coverage
+coverage.out
+coverage.html
+
+# Profiling
+*.prof
+*.pprof
+
+# REPL history
+.prism_history
+
+# Compiled bytecode
+*.prbc
