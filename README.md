@@ -4,14 +4,18 @@ A bytecode-compiled expression language with a stack-based virtual machine, writ
 
 ## Features
 
-- Custom lexer with full UTF-8 support
-- Recursive descent parser with error recovery
-- Hindley-Milner inspired type checker
-- Bytecode compiler targeting a custom instruction set
-- Stack-based virtual machine with garbage collection
-- Multi-pass optimizer (constant folding, dead code elimination, strength reduction)
-- Rich standard library (math, strings, collections)
-- Interactive REPL
+- **Full compilation pipeline**: Lexer → Parser → Type Checker → Optimizer → Compiler → VM
+- **57 builtin functions**: I/O, type checking, conversions, arrays, strings, math, maps
+- **Template string interpolation**: `` `hello ${name}` ``
+- **Nil coalescing operator**: `x ?? default`
+- **Closures and first-class functions**
+- **Multi-pass optimizer**: constant folding, dead code elimination, strength reduction, algebraic simplification, string folding, peephole bytecode optimization
+- **Runtime diagnostics**: stack traces, instruction profiler, execution limits
+- **Development tools**: linter (unused vars, unreachable code, shadowing), formatter, AST printer
+- **Interactive REPL** with history, tab completion, syntax highlighting
+- **Bytecode serialization**: save and load compiled programs
+- **Standard library**: sorting (quicksort, mergesort, etc.), random, functional programming, data structures (stack, queue, heap), type conversions
+- **CI/CD**: GitHub Actions with multi-version Go testing
 
 ## Quick Start
 
@@ -24,62 +28,124 @@ go build -o prism ./cmd/prism
 
 # Start REPL
 ./prism repl
+
+# Check syntax
+./prism check file.prism
+
+# Show bytecode
+./prism dis file.prism
 ```
 
 ## Language Overview
 
-```
-let x = 42
-let name = "PrismLang"
-let items = [1, 2, 3, 4, 5]
+```prism
+// Variables and functions
+let name = "World"
+let greeting = `Hello, ${name}!`
 
-fn factorial(n) {
-  if n <= 1 { return 1 }
-  return n * factorial(n - 1)
+fn fibonacci(n) {
+  if n <= 1 { return n }
+  return fibonacci(n - 1) + fibonacci(n - 2)
 }
 
-print(factorial(10))
+print(greeting)
+print(fibonacci(10))
+
+// Arrays, maps, and builtins
+let data = [3, 1, 4, 1, 5, 9]
+let sorted = sort(data)
+print(sorted.first)      // 1
+print(sorted.last)       // 9
+print(isArray(data))     // true
+
+// Nil coalescing
+let config = {"port": 8080}
+let host = config["host"] ?? "localhost"
+
+// String operations
+let text = "Hello, World!"
+print(upper(text))       // HELLO, WORLD!
+print(split(text, ", ")) // ["Hello", "World!"]
+print(text.reversed)     // !dlroW ,olleH
 ```
 
 ## Architecture
 
-PrismLang uses a multi-stage compilation pipeline:
-
 ```
 Source → Lexer → Parser → Type Checker → Optimizer → Compiler → VM
+                                           ↓
+                              Constant Folding, Dead Code,
+                              Strength Reduction, String Folding,
+                              Algebraic Simplification, Peephole
 ```
 
 | Module | Description |
 |---|---|
 | `pkg/token` | Token types and keywords |
-| `pkg/lexer` | UTF-8 aware tokenizer |
-| `pkg/ast` | AST node types with visitor pattern |
+| `pkg/lexer` | UTF-8 aware tokenizer with template strings |
+| `pkg/ast` | AST node types with visitor pattern and pretty-printer |
 | `pkg/parser` | Pratt recursive descent parser |
 | `pkg/typechecker` | Type inference and checking |
-| `pkg/optimizer` | Multi-pass AST optimizer |
-| `pkg/compiler` | Bytecode compiler with closures |
-| `pkg/vm` | Stack-based virtual machine |
-| `pkg/stdlib` | Math, strings, collections library |
+| `pkg/optimizer` | 6-pass AST optimizer |
+| `pkg/compiler` | Bytecode compiler with closures, serialization, peephole |
+| `pkg/vm` | Stack-based VM with profiler, stack traces, value pool |
+| `pkg/stdlib` | Math, strings, collections, sorting, random, functional, data structures |
 | `pkg/runtime` | Memory pool and mark-sweep GC |
-| `pkg/repl` | Interactive REPL |
+| `pkg/repl` | REPL with history, completion, highlighting |
+| `pkg/linter` | Static analysis: unused vars, unreachable code, shadowing |
+| `pkg/formatter` | Parse-and-reprint code formatter |
+| `pkg/errors` | Structured error handling with source context |
 
-## Built-in Functions
+## Builtin Functions (57)
 
-`print`, `println`, `len`, `str`, `int`, `float`, `type`, `push`, `pop`,
-`keys`, `values`, `contains`, `sort`, `reverse`, `abs`, `max`, `min`, `range`, `slice`
+**I/O**: `print`, `println`, `type`, `len`
+**Type Checking**: `isInt`, `isFloat`, `isString`, `isBool`, `isNil`, `isArray`, `isMap`, `isFunction`
+**Conversion**: `int`, `float`, `str`, `toInt`, `toFloat`, `toString`
+**Arrays**: `push`, `pop`, `sort`, `reverse`, `contains`, `range`, `slice`, `find`, `indexOf`, `every`, `some`, `flat`, `map`, `filter`, `reduce`
+**Strings**: `join`, `split`, `replace`, `trim`, `upper`, `lower`, `charAt`, `startsWith`, `endsWith`
+**Math**: `abs`, `max`, `min`, `floor`, `ceil`, `round`, `sqrt`, `pow`, `log`
+**Maps**: `keys`, `values`, `hasKey`, `merge`, `entries`
+**Error**: `assert`, `panic`
+
+## Documentation
+
+- [Language Specification](docs/LANGUAGE_SPEC.md)
+- [Getting Started Tutorial](docs/TUTORIAL.md)
+- [API Reference](docs/API_REFERENCE.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## Testing
 
 ```bash
-# Run all tests (384 tests)
+# Run all tests
 go test ./...
 
 # Run benchmarks
-go test ./tests/integration/ -bench=.
+go test ./tests/integration/ -bench=. -benchtime=1s
 
-# Run with verbose output
-go test ./... -v
+# Run specific package tests
+go test ./pkg/vm/ -v
+
+# Run linter on PrismLang source
+go run ./cmd/prism check file.prism
 ```
+
+## Examples
+
+See the `examples/` directory for sample programs:
+- `hello.prism` — Hello World
+- `fibonacci.prism` — Fibonacci sequence
+- `sorting.prism` — Bubble sort implementation
+- `calculator.prism` — Dispatch-based calculator
+- `closures.prism` — Closure patterns
+- `recursion.prism` — Recursive algorithms
+- `data_processing.prism` — Array operations
+- `string_processing.prism` — Text manipulation
+- `linked_list.prism` — Data structure with maps
+- `matrix.prism` — 2D array operations
+- `binary_search.prism` — Efficient searching
+- `game_of_life.prism` — Cellular automaton
 
 ## License
 
