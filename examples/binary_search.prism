@@ -1,0 +1,39 @@
+// Binary Search Algorithm
+// PrismLang example: efficient searching
+
+fn binarySearch(arr, target) {
+  let lo = 0
+  let hi = len(arr) - 1
+  while lo <= hi {
+    let mid = lo + (hi - lo) / 2
+    if arr[mid] == target {
+      return mid
+    }
+    if arr[mid] < target {
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  return -1
+}
+
+fn linearSearch(arr, target) {
+  let i = 0
+  while i < len(arr) {
+    if arr[i] == target { return i }
+    i = i + 1
+  }
+  return -1
+}
+
+// Test with sorted array
+let data = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]
+
+print("Array: " + toString(data))
+print("Search for 23: index " + toString(binarySearch(data, 23)))
+print("Search for 72: index " + toString(binarySearch(data, 72)))
+print("Search for 50: index " + toString(binarySearch(data, 50)))
+
+// Linear search for comparison
+print("Linear search 23: " + toString(linearSearch(data, 23)))
