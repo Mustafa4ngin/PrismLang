@@ -4,10 +4,10 @@
 
 PrismLang is a bytecode-compiled expression language with a stack-based virtual machine, written entirely in Go. It features a complete compilation pipeline: lexer → parser → type checker → optimizer → bytecode compiler → VM execution.
 
-**Language**: Go 1.22  
-**LOC**: ~9,500  
-**Tests**: 384 passing  
-**Source files**: 35  
+**Language**: Go 1.22+  
+**LOC**: ~14,700  
+**Tests**: 500+ passing across 15 packages  
+**Source files**: 69  
 **Modules**: 12 packages  
 
 ## Build & Test
